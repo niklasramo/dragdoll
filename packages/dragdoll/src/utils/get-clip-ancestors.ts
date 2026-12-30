@@ -16,12 +16,8 @@ export function getClipAncestors(
 
   while (parent) {
     const style = getStyle(parent);
-    // TODO: Account for clip value, which is special. We will need to
-    // provide offset values for the clip container in the result array.
-    // At the moment this logic does not account for senario where we have
-    // clip and visible overflow on the same element for different axes. And
-    // also it does not account for overflow-clip-margin property, which is
-    // a bit experimental atm.
+    // Only boxes that clip both axes participate. This misses one-axis
+    // overflow: clip paired with visible, and ignores overflow-clip-margin.
     if (
       style.display !== 'contents' &&
       style.overflowY !== VISIBLE_OVERFLOW &&

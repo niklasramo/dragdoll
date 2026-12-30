@@ -7,8 +7,8 @@ DraggableDrag class instance holds all the information about the current drag pr
 ## Class
 
 ```ts
-export class DraggableDrag<S extends Sensor> {
-  constructor(sensor: S, startEvent: S['_events_type']['start'] | S['_events_type']['move']) {}
+declare class DraggableDrag<S extends Sensor> {
+  constructor(sensor: S, startEvent: S['_events_type']['start'] | S['_events_type']['move']);
 }
 ```
 
@@ -41,7 +41,7 @@ The sensor that is tracked for this drag process. Read-only.
 type startEvent = S['_events_type']['start'] | S['_events_type']['move'];
 ```
 
-The sensor event that initiated the drag. Read-only.
+A shallow copy of the event that resolved the start predicate. This can be a move event when activation is delayed. Read-only.
 
 ### prevMoveEvent
 
@@ -49,7 +49,7 @@ The sensor event that initiated the drag. Read-only.
 type prevMoveEvent = S['_events_type']['start'] | S['_events_type']['move'];
 ```
 
-The previous sensor move event. When drag starts this will be the start event. Read-only.
+During [`prepareMove`](/draggable#preparemove), this holds the last processed position, initially the start position. Before [`move`](/draggable#move) runs, it is updated to match `moveEvent`. Copy the coordinates during `prepareMove` if you need the previous values later. Read-only.
 
 ### moveEvent
 
@@ -57,7 +57,7 @@ The previous sensor move event. When drag starts this will be the start event. R
 type moveEvent = S['_events_type']['start'] | S['_events_type']['move'];
 ```
 
-The current sensor move event. When drag starts this will be the start event. Read-only.
+The latest sensor position, initially a copy of `startEvent`. DragDoll updates this object in place. Several sensor moves can arrive before a single frame is processed. Read-only.
 
 ### endEvent
 

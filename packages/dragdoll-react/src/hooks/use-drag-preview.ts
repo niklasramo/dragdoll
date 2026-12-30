@@ -1,31 +1,14 @@
 import type { AnyDraggable } from 'dragdoll/draggable';
-import { useMemo, useSyncExternalStore } from 'react';
-import { dragPreviewStore } from '../utils/drag-preview-store.js';
+import { useCallback, useSyncExternalStore } from 'react';
+import { type DragPreviewState, dragPreviewStore } from '../utils/drag-preview-store.js';
 
-export interface DragPreviewState {
-  draggable: AnyDraggable;
-  sources: readonly (HTMLElement | SVGSVGElement)[];
-  proxies: readonly HTMLElement[];
-  exiting: boolean;
-  done: () => void;
-}
+export type { DragPreviewState } from '../utils/drag-preview-store.js';
 
 export function useDragPreview(draggable: AnyDraggable | null): DragPreviewState | null {
-  const activeDraggables = useSyncExternalStore(
-    dragPreviewStore.subscribe,
-    dragPreviewStore.getSnapshot,
-    dragPreviewStore.getSnapshot,
+  const subscribe = useCallback(
+    (listener: () => void) => dragPreviewStore.subscribe(draggable, listener),
+    [draggable],
   );
-
-  return useMemo(() => {
-    if (!draggable || !activeDraggables.has(draggable)) return null;
-    const entry = activeDraggables.get(draggable)!;
-    return {
-      draggable,
-      sources: entry.sources,
-      proxies: entry.proxies,
-      exiting: entry.exiting,
-      done: entry.done,
-    };
-  }, [draggable, activeDraggables]);
+  const getSnapshot = () => dragPreviewStore.getSnapshot(draggable);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

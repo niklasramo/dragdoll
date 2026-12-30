@@ -25,8 +25,6 @@ const POSITION_CHANGE = { x: 0, y: 0 };
 
 const ELEMENT_MATRIX = IS_BROWSER ? new DOMMatrix() : null;
 
-const TEMP_MATRIX = IS_BROWSER ? new DOMMatrix() : null;
-
 // Resolve the document a drag lives in, for document-scoped side effects (e.g.
 // the text-selection lock). Prefer the dragged element's document; fall back to
 // the sensor's element document (covers drags with no items) and finally the
@@ -317,8 +315,7 @@ export const DraggableDefaultSettings: DraggableSettings<any> = {
     }
 
     // Apply the translation (in world space coordinates).
-    resetMatrix(TEMP_MATRIX!).translateSelf(tX, tY);
-    ELEMENT_MATRIX!.multiplySelf(TEMP_MATRIX!);
+    ELEMENT_MATRIX!.translateSelf(tX, tY);
 
     // Apply the element's original container's world matrix so we can apply
     // the element's original transform as if it was in the original
@@ -329,8 +326,7 @@ export const DraggableDefaultSettings: DraggableSettings<any> = {
 
     // Undo the transform origin negation.
     if (needsOriginOffset) {
-      resetMatrix(TEMP_MATRIX!).translateSelf(oX, oY, oZ);
-      ELEMENT_MATRIX!.multiplySelf(TEMP_MATRIX!);
+      ELEMENT_MATRIX!.translateSelf(oX, oY, oZ);
     }
 
     // Apply the element's original transform.
@@ -721,9 +717,8 @@ export class Draggable<
     // pointerup, before the native click, so the capture-phase blocker still
     // installs in time.
 
-    // Capture the pointer if the sensor is a PointerSensor (or
-    // subclass). Default target is the document body; a callback
-    // can return a custom element (or `null` to skip).
+    // Default to the first item's document body. Itemless drags need
+    // a custom target. Capture can fail if the pointer has already ended.
     if (this.settings.capturePointer) {
       const sensor = drag.sensor;
       if (sensor instanceof PointerSensor && sensor.drag) {
@@ -848,8 +843,7 @@ export class Draggable<
     const drag = this.drag;
     if (!drag || drag.isEnded) return;
 
-    // Get next event and previous event so we can compute the movement
-    // difference between the clientX/Y values.
+    // Compare the latest sensor position with the last processed position.
     const { moveEvent, prevMoveEvent } = drag;
     const diffX = moveEvent.x - prevMoveEvent.x;
     const diffY = moveEvent.y - prevMoveEvent.y;
@@ -1089,9 +1083,8 @@ export class Draggable<
     // so this is a no-op for them.
     this._sensorData.forEach((data) => this._resetPredicateData(data));
 
-    // Make sure the drag start process is completed.
-    // NB: The methods have guards making sure they are not called if the drag
-    // start process is already completed.
+    // A quick release can arrive before the first sampled frame. Finish
+    // the pending start here. Queued moves are discarded by _cancelTicks.
     this._prepareStart();
     if (this.drag !== drag) return;
     this._applyStart();

@@ -88,20 +88,20 @@ Access the value by calling the accessor: `draggable()`.
 ### UseDraggableAutoScrollSettings
 
 ```ts
-// Import
 import type { UseDraggableAutoScrollSettings } from 'dragdoll-solid';
+```
 
-// Type
+```ts
 type UseDraggableAutoScrollSettings<S extends Sensor = Sensor> = DraggableAutoScrollOptions<S>;
 ```
 
 ### MaybeAccessor
 
 ```ts
-// Import
 import type { MaybeAccessor } from 'dragdoll-solid';
+```
 
-// Type
+```ts
 type MaybeAccessor<T> = T | Accessor<T>;
 ```
 

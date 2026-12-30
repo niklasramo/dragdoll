@@ -4,19 +4,13 @@ const element = document.querySelector('.draggable') as HTMLElement;
 const handle = element.querySelector('.handle') as HTMLElement;
 const pointerSensor = new PointerSensor(handle);
 const keyboardSensor = new KeyboardMotionSensor(element);
-const draggable = new Draggable([pointerSensor, keyboardSensor], {
+new Draggable([pointerSensor, keyboardSensor], {
   elements: () => [element],
-  // The handle is a dedicated grip (touch-action: none in CSS), so there's no
-  // native scroll to disambiguate from — start the drag immediately instead of
-  // using the default touch long-press.
+  // The handle has touch-action: none, so dragging can start immediately.
   startPredicate: () => true,
-  onStart: () => {
-    element.classList.add('dragging');
-    if (draggable.drag!.sensor instanceof PointerSensor) {
-      element.classList.add('pointer-dragging');
-    } else {
-      element.classList.add('keyboard-dragging');
-    }
+  onStart: ({ sensor }) => {
+    const input = sensor instanceof PointerSensor ? 'pointer' : 'keyboard';
+    element.classList.add('dragging', `${input}-dragging`);
   },
   onEnd: () => {
     element.classList.remove('dragging', 'pointer-dragging', 'keyboard-dragging');

@@ -1,17 +1,26 @@
 /** @jsxImportSource solid-js */
-import { createContainmentModifier } from 'dragdoll';
-import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
+import { createContainmentModifier, startOffsetModifier } from 'dragdoll';
+import {
+  useDraggable,
+  useDraggableDrag,
+  useKeyboardSensor,
+  usePointerSensor,
+} from 'dragdoll-solid';
 import { render } from 'solid-js/web';
 
 const GRID = 40;
 
-function DraggableCard() {
+function App() {
   let element: HTMLDivElement | null = null;
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
+  const [keyboardSensor, setKeyboardSensorRef] = useKeyboardSensor({
+    moveDistance: { x: GRID, y: GRID },
+  });
 
-  const draggable = useDraggable([pointerSensor], {
+  const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
     positionModifiers: [
+      startOffsetModifier,
       createContainmentModifier(
         () => ({
           x: 0,
@@ -28,6 +37,7 @@ function DraggableCard() {
   const setRefs = (node: HTMLDivElement) => {
     element = node;
     setPointerSensorRef(node);
+    setKeyboardSensorRef(node);
   };
 
   return (
@@ -39,13 +49,4 @@ function DraggableCard() {
   );
 }
 
-function App() {
-  return <DraggableCard />;
-}
-
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Failed to find the root element');
-}
-
-render(() => <App />, root);
+render(() => <App />, document.getElementById('root')!);

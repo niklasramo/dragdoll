@@ -42,7 +42,6 @@ type Card = {
 
 type Column = {
   id: ColumnId;
-  title: string;
   cards: Card[];
 };
 
@@ -130,20 +129,10 @@ function createCards(columnId: ColumnId, count: number): Card[] {
 }
 
 function initColumns() {
-  columnById.set('todo', {
-    id: 'todo',
-    title: 'Todo',
-    cards: createCards('todo', INITIAL_CARD_COUNT),
-  });
-  columnById.set('doing', {
-    id: 'doing',
-    title: 'Doing',
-    cards: createCards('doing', INITIAL_CARD_COUNT),
-  });
-  columnById.set('done', { id: 'done', title: 'Done', cards: [] });
-
-  for (const columnId of COLUMN_IDS) {
-    const column = columnById.get(columnId)!;
+  for (const id of COLUMN_IDS) {
+    const cards = id === 'done' ? [] : createCards(id, INITIAL_CARD_COUNT);
+    const column = { id, cards };
+    columnById.set(id, column);
     updateLocationRange(column, 0);
   }
 }
@@ -684,7 +673,7 @@ function createPreview(shell: HTMLElement, sourceRect: DOMRect): HTMLElement {
     'kanban-card-no-layout-transition',
     'kanban-card-positioning',
   );
-  preview.setAttribute('aria-hidden', 'true');
+  preview.inert = true;
   style.left = `${sourceRect.left}px`;
   style.top = `${sourceRect.top}px`;
   style.width = `${sourceRect.width}px`;

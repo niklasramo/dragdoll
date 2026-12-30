@@ -1,3 +1,5 @@
+import { type AnyDraggable, Draggable } from 'dragdoll/draggable';
+import type { PointerSensor } from 'dragdoll/sensors/pointer';
 import { DragPreview, useDraggable, useDragPreview, usePointerSensor } from 'dragdoll-solid';
 import { createContext, createRoot, createSignal, useContext } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -14,7 +16,7 @@ it('renders each preview child once in context and tracks changes to the draggab
   let renders = 0;
   function Child() {
     renders++;
-    return <span>{useContext(Context)}</span>;
+    return <button>{useContext(Context)}</button>;
   }
   const dispose = render(() => {
     const [sensor] = usePointerSensor(undefined, item);
@@ -37,6 +39,10 @@ it('renders each preview child once in context and tracks changes to the draggab
     expect(target.textContent).toBe('');
     setEnabled(true);
     expect(target.textContent).toBe('ready');
+    const preview = target.querySelector('button')!;
+    preview.focus();
+    expect(document.activeElement).not.toBe(preview);
+    expect(target.querySelector<HTMLElement>('[data-drag-preview-proxy]')?.inert).toBe(true);
     expect(renders).toBe(1);
     setEnabled(false);
     expect(target.textContent).toBe('');
@@ -45,6 +51,42 @@ it('renders each preview child once in context and tracks changes to the draggab
     await flush();
     item.remove();
     target.remove();
+  }
+});
+
+it('skips unrelated preview updates and switches subscriptions immediately', async () => {
+  const item = createTestElement();
+  const other = new Draggable<PointerSensor>([]);
+  const [selected, select] = createSignal<AnyDraggable | null>(other);
+  let reads = 0;
+  const { preview, draggable, sensor, dispose } = createRoot((dispose) => {
+    const [sensor] = usePointerSensor(undefined, item);
+    const draggable = useDraggable([sensor], {
+      elements: () => [item],
+      dragPreview: true,
+      sensorProcessingMode: 'immediate',
+    });
+    const preview = useDragPreview(() => {
+      reads++;
+      return selected();
+    });
+    return { preview, draggable, sensor, dispose };
+  });
+  try {
+    const initial = reads;
+    item.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 12 }));
+    expect(reads).toBe(initial);
+    select(draggable());
+    expect(preview()?.draggable).toBe(draggable());
+    select(null);
+    expect(preview()).toBeNull();
+    sensor()!.cancel();
+    expect(preview()).toBeNull();
+  } finally {
+    dispose();
+    other.destroy();
+    await flush();
+    item.remove();
   }
 });
 

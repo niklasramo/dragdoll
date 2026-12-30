@@ -217,7 +217,8 @@ export default () => {
         boxSizing: 'content-box',
         width: 100.5,
         height: 100.5,
-        tolerance: 0.05,
+        // WebKit can round the reference box to a device pixel before halving it.
+        tolerance: 0.25 / window.devicePixelRatio + 0.0001,
       });
     });
 

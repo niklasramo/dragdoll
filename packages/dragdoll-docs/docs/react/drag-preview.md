@@ -2,6 +2,8 @@
 
 A React component that portals content into drag preview proxy elements. When a [`Draggable`](/draggable) has `dragPreview: true` enabled, this component renders your content directly into the proxy element that moves during the drag, completely bypassing React's virtual DOM reparenting limits.
 
+The proxy is `inert` during the drag and its exit animation. It keeps preview controls out of the tab order and accessibility tree. Keep interactive controls and focus on the original item.
+
 ## Usage
 
 ### Render function (recommended)
@@ -20,6 +22,7 @@ function DraggableBox() {
     () => ({
       elements: () => (elementRef.current ? [elementRef.current] : []),
       dragPreview: true,
+      dragPreviewExitTimeout: 200, // Show the gray exit state for up to 200 ms.
     }),
     [],
   );
@@ -80,7 +83,7 @@ The [`Draggable`](/draggable) instance to track. Pass the instance returned by [
 type children = ((props: DragPreviewRenderProps) => React.ReactNode) | React.ReactNode;
 ```
 
-The content to render inside each proxy element. If a function is provided, it is called once per proxy element with a [`DragPreviewRenderProps`](#dragpreviewrenderprops) object, allowing you to render dynamic content based on drag state.
+The content to render inside each proxy element. For each proxy the render function receives a [`DragPreviewRenderProps`](#dragpreviewrenderprops) object, allowing you to render dynamic content based on drag state.
 
 - Optional.
 
@@ -89,10 +92,10 @@ The content to render inside each proxy element. If a function is provided, it i
 ### DragPreviewProps
 
 ```ts
-// Import
 import type { DragPreviewProps } from 'dragdoll-react';
+```
 
-// Interface
+```ts
 interface DragPreviewProps {
   draggable: AnyDraggable | null;
   children?: ((props: DragPreviewRenderProps) => React.ReactNode) | React.ReactNode;
@@ -102,10 +105,10 @@ interface DragPreviewProps {
 ### DragPreviewRenderProps
 
 ```ts
-// Import
 import type { DragPreviewRenderProps } from 'dragdoll-react';
+```
 
-// Interface
+```ts
 interface DragPreviewRenderProps {
   draggable: AnyDraggable;
   item: DraggableDragItem | null;
@@ -138,4 +141,4 @@ The original DOM element that this proxy represents. This is the element returne
 
 #### done
 
-Call this when your exit animation finishes to remove the proxy element. Only meaningful when `exiting` is `true`. If not called within the configured timeout, cleanup happens automatically as a safety fallback.
+All proxies in a preview share the same `done()` callback. Call it when the last exit animation finishes to clean up the whole preview. Repeated calls are safe. The configured timeout ends the preview automatically if no one calls `done()`.

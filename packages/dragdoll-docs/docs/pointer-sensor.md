@@ -8,9 +8,8 @@ PointerSensor listens to pointer events, touch events and mouse events and norma
 import { PointerSensor } from 'dragdoll/sensors/pointer';
 import { Draggable } from 'dragdoll/draggable';
 
-// Create a pointer sensor instance which tracks pointer/touch/mouse events in
-// window and emits drag events.
-const pointerSensor = new PointerSensor(window);
+const dragElement = document.querySelector<HTMLElement>('.dragElement')!;
+const pointerSensor = new PointerSensor(dragElement);
 
 // Listen to events.
 pointerSensor.on('start', (e) => console.log('drag started', e));
@@ -19,7 +18,6 @@ pointerSensor.on('end', (e) => console.log('drag ended', e));
 pointerSensor.on('cancel', (e) => console.log('drag canceled', e));
 
 // Use the sensor to move an element.
-const dragElement = document.querySelector<HTMLElement>('.dragElement')!;
 const draggable = new Draggable([pointerSensor], {
   elements: () => [dragElement],
 });
@@ -28,8 +26,8 @@ const draggable = new Draggable([pointerSensor], {
 ## Class
 
 ```ts
-class PointerSensor<E extends PointerSensorEvents = PointerSensorEvents> implements Sensor<E> {
-  constructor(element: Element | Window, options: Partial<PointerSensorSettings> = {}) {}
+declare class PointerSensor<E extends PointerSensorEvents = PointerSensorEvents> {
+  constructor(element: Element | Window, options?: Partial<PointerSensorSettings>);
 }
 ```
 
@@ -44,7 +42,7 @@ The PointerSensor class is a generic that implements the [`Sensor`](/sensor) int
 ### Constructor Parameters
 
 1. **element**
-   - The element (or window) whose events will be tracked.
+   - The element or window that receives the initial press. For touch input, use the handle or a common ancestor of the draggable elements. On iPhone Safari, a page with only a window listener can miss the first press. Once the press starts, the sensor tracks movement and release on the window.
 2. **options**
    - An optional [`PointerSensorSettings`](#pointersensorsettings) object, which you can also change later via [`updateSettings`](#updatesettings) method.
    - You only need to provide the options you want to change, the rest will be left as default.
@@ -98,7 +96,7 @@ Default: `(e) => ('button' in e && e.button > 0 ? false : true)`
 type cancelOnVisibilityChange = boolean;
 ```
 
-Cancel the drag when the document becomes hidden (e.g. user switches tabs).
+Cancel the drag when the sensor’s document fires `visibilitychange`, for example when switching tabs.
 
 Default: `true`
 
@@ -214,13 +212,21 @@ const id = pointerSensor.on('start', (e) => console.log('start', e));
 pointerSensor.off('start', id);
 ```
 
+### updateElement
+
+```ts
+type updateElement = (element: Element | Window) => void;
+```
+
+Moves the press listener to another element or window. Changing targets within the same window keeps an active gesture. Changing windows cancels it and moves the document listeners to the new window’s document.
+
 ### updateSettings
 
 ```ts
 type updateSettings = (options: Partial<PointerSensorSettings>) => void;
 ```
 
-Updates the sensor's settings. Accepts a partial [`PointerSensorSettings`](#pointersensorsettings) object as the first argument, only the options you provide will be updated. Read more about the settings in the [Settings](#settings) section.
+Pass only the [settings](#settings) to change. Changing the effective `sourceEvents` or listener options cancels an active gesture and rebinds the press listener. If you supply `listenerOptions`, omitted fields in that object default to `true`.
 
 **Example**
 
@@ -250,7 +256,7 @@ pointerSensor.cancel();
 type preventClickOnEnd = () => void;
 ```
 
-Prevents the next click event from propagating and performing its default action. This is useful for blocking clicks after a drag ends to avoid triggering click handlers on draggable elements (e.g., links, buttons).
+Cancels the next trusted click that reaches the sensor element and stops its propagation. This is useful for blocking clicks after a drag ends to avoid triggering click handlers on draggable elements (e.g., links, buttons).
 
 The blocker automatically removes itself after blocking a click or when a new pointer interaction starts on this sensor.
 
@@ -289,7 +295,7 @@ pointerSensor.destroy();
 ## Events
 
 > [!NOTE]
-> To minimize memory allocations, event data objects are pooled and mutated between events. Treat them as read-only and do not store them for later use. If you need to persist the data, extract the specific values you need or clone the object.
+> Sensors can reuse event objects and update them in place. Treat each event as read-only and copy any values you need after the callback returns.
 
 ### start
 
@@ -328,11 +334,11 @@ Here's a list of additional exports that are available in the `dragdoll/sensors/
 ### PointerSensorDefaultSettings
 
 ```ts
-// Import
 import { PointerSensorDefaultSettings } from 'dragdoll/sensors/pointer';
+```
 
-// Constant
-const PointerSensorDefaultSettings: PointerSensorSettings;
+```ts
+declare const PointerSensorDefaultSettings: PointerSensorSettings;
 ```
 
 ## Types
@@ -340,10 +346,10 @@ const PointerSensorDefaultSettings: PointerSensorSettings;
 ### PointerSensorDragData
 
 ```ts
-// Import
 import type { PointerSensorDragData } from 'dragdoll/sensors/pointer';
+```
 
-// Type
+```ts
 type PointerSensorDragData = {
   readonly pointerId: number;
   readonly pointerType: 'mouse' | 'pen' | 'touch';
@@ -359,10 +365,10 @@ type PointerSensorDragData = {
 ### PointerSensorSettings
 
 ```ts
-// Import
 import type { PointerSensorSettings } from 'dragdoll/sensors/pointer';
+```
 
-// Interface
+```ts
 interface PointerSensorSettings {
   listenerOptions: { capture?: boolean; passive?: boolean };
   sourceEvents: 'pointer' | 'touch' | 'mouse' | 'auto';
@@ -378,10 +384,10 @@ interface PointerSensorSettings {
 ### PointerSensorStartEvent
 
 ```ts
-// Import
 import type { PointerSensorStartEvent } from 'dragdoll/sensors/pointer';
+```
 
-// Interface
+```ts
 interface PointerSensorStartEvent {
   type: 'start';
   startX: number;
@@ -400,10 +406,10 @@ interface PointerSensorStartEvent {
 ### PointerSensorMoveEvent
 
 ```ts
-// Import
 import type { PointerSensorMoveEvent } from 'dragdoll/sensors/pointer';
+```
 
-// Interface
+```ts
 interface PointerSensorMoveEvent {
   type: 'move';
   startX: number;
@@ -422,10 +428,10 @@ interface PointerSensorMoveEvent {
 ### PointerSensorCancelEvent
 
 ```ts
-// Import
 import type { PointerSensorCancelEvent } from 'dragdoll/sensors/pointer';
+```
 
-// Interface
+```ts
 interface PointerSensorCancelEvent {
   type: 'cancel';
   startX: number;
@@ -444,10 +450,10 @@ interface PointerSensorCancelEvent {
 ### PointerSensorEndEvent
 
 ```ts
-// Import
 import type { PointerSensorEndEvent } from 'dragdoll/sensors/pointer';
+```
 
-// Interface
+```ts
 interface PointerSensorEndEvent {
   type: 'end';
   startX: number;
@@ -466,10 +472,10 @@ interface PointerSensorEndEvent {
 ### PointerSensorDestroyEvent
 
 ```ts
-// Import
 import type { PointerSensorDestroyEvent } from 'dragdoll/sensors/pointer';
+```
 
-// Interface
+```ts
 interface PointerSensorDestroyEvent {
   type: 'destroy';
 }
@@ -478,10 +484,10 @@ interface PointerSensorDestroyEvent {
 ### PointerSensorEvents
 
 ```ts
-// Import
 import type { PointerSensorEvents } from 'dragdoll/sensors/pointer';
+```
 
-// Interface
+```ts
 interface PointerSensorEvents {
   start: PointerSensorStartEvent;
   move: PointerSensorMoveEvent;

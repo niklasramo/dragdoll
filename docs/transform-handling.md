@@ -1,6 +1,6 @@
 # Transform Handling
 
-How the `Draggable` class ensures that dragged elements move in the correct direction and stay in sync with the pointer, regardless of CSS transforms on ancestor elements.
+How `Draggable` keeps items aligned with the pointer under invertible 2D transforms. The final section covers limits with 3D transforms and perspective.
 
 ---
 
@@ -18,8 +18,8 @@ matrix APIs cannot yet resolve.
 ## Pipeline Overview
 
 ```
-PointerSensor (clientX/Y)
-  → Draggable._prepareMove()    compute diffX/Y between successive pointer positions
+PointerSensor (x/y in viewport pixels)
+  → Draggable._prepareMove()    compare the latest and last processed positions
     → _applyModifiers()         run positionModifiers (snap, containment, etc.)
       → item.position           accumulates the final delta (viewport pixels)
         → applyPosition()       builds a composite DOMMatrix, writes CSS transform
@@ -142,20 +142,33 @@ The world transform matrix is the accumulated product of every ancestor's transf
 ```ts
 while (currentElement) {
   const style = getStyle(currentElement);
+  const translate = style.translate;
+  const rotate = style.rotate;
+  const scale = style.scale;
+  const transform = style.transform;
   if (
     style.display !== 'contents' &&
-    ((style.translate && style.translate !== 'none') ||
-      (style.rotate && style.rotate !== 'none') ||
-      (style.scale && style.scale !== 'none') ||
-      (style.transform && style.transform !== 'none'))
+    ((translate && translate !== 'none') ||
+      (rotate && rotate !== 'none') ||
+      (scale && scale !== 'none') ||
+      (transform && transform !== 'none'))
   ) {
-    getElementTransformMatrix(currentElement, MATRIX, false, style);
-    if (!MATRIX.isIdentity) {
-      const { x, y, z } = parseTransformOrigin(style.transformOrigin);
-      MATRIX.translateSelf(-x, -y, -z);
-      originMatrix.setMatrixValue('scale(1)').translateSelf(x, y, z);
-      MATRIX.preMultiplySelf(originMatrix);
-      result.preMultiplySelf(MATRIX);
+    getElementTransformMatrix(currentElement, MATRIX!, false, style);
+    if (!MATRIX!.isIdentity) {
+      parseTransformOrigin(style.transformOrigin, ORIGIN);
+      const { x, y, z } = ORIGIN;
+
+      // Apply transform-origin: T(origin) * M * T(-origin)
+      if (z === 0) {
+        MATRIX!.translateSelf(-x, -y);
+        resetMatrix(ORIGIN_MATRIX!).translateSelf(x, y);
+      } else {
+        MATRIX!.translateSelf(-x, -y, -z);
+        resetMatrix(ORIGIN_MATRIX!).translateSelf(x, y, z);
+      }
+      MATRIX!.preMultiplySelf(ORIGIN_MATRIX!);
+
+      result.preMultiplySelf(MATRIX!);
     }
   }
   currentElement = getFlatTreeParentElement(currentElement);
@@ -168,7 +181,7 @@ Key details:
 - Wraps each element's transform with `translate(origin) ... translate(-origin)` to account for `transform-origin`. This mirrors how the browser applies transforms internally.
 - Traverses the exposed flat tree: an assigned slot first, then the DOM parent, then a shadow host. This includes open-root slot wrappers and lets a direct closed-root child reach its host without exposing the root.
 - Ignores transform declarations on `display: contents` nodes because they do not generate a box and the browser does not apply those transforms.
-- The result is a single `DOMMatrix` that maps from the element's local coordinate space to viewport space.
+- The result combines CSS transforms. Its linear 2D part maps local movement vectors to viewport deltas. Absolute positions also depend on layout offsets and scroll positions, which the matrix excludes.
 
 #### 1.5. Computing Container Offset
 
@@ -238,11 +251,10 @@ During the end phase (when the element returns to its original container), the o
 #### 3.3. Apply the Translation in World Space
 
 ```ts
-resetMatrix(TEMP_MATRIX).translateSelf(tX, tY);
-ELEMENT_MATRIX.multiplySelf(TEMP_MATRIX);
+ELEMENT_MATRIX.translateSelf(tX, tY);
 ```
 
-Where `tX = position.x + alignmentOffset.x + containerOffset.x`.
+`translateSelf` post-multiplies the translation directly into the working matrix. `tX` is the sum of `position.x`, `alignmentOffset.x` and `containerOffset.x`. The same calculation applies to `tY`.
 
 Because the previous step moved us into world space, this translation maps directly to viewport pixels. **This is why the element moves in sync with the pointer** — 1 px of pointer movement results in exactly 1 px of visual movement, regardless of ancestor transforms.
 
@@ -262,8 +274,7 @@ Note: this always uses the original container's matrix (not the drag container's
 
 ```ts
 if (needsOriginOffset) {
-  resetMatrix(TEMP_MATRIX).translateSelf(oX, oY, oZ);
-  ELEMENT_MATRIX.multiplySelf(TEMP_MATRIX);
+  ELEMENT_MATRIX.translateSelf(oX, oY, oZ);
 }
 ```
 
@@ -277,7 +288,7 @@ if (!elementTransformMatrix.isIdentity) {
 }
 ```
 
-Preserves whatever transforms the element originally had (e.g., `rotate(45deg) scale(1.5)`). The `elementTransformMatrix` is captured at drag start from the full computed transform string (individual properties + `transform`).
+The `elementTransformMatrix` preserves the element's original transforms. At drag start the constructor resolves individual properties directly into a matrix, then combines it with the computed `transform`.
 
 #### 3.7. Pre-multiply the Element Offset Matrix
 
@@ -316,9 +327,9 @@ item.alignmentOffset.x = item.alignmentOffset.x - item['_alignDiff'].x + alignDi
 ```
 
 1. Measures the element's actual viewport position via `getBoundingClientRect()`.
-2. Compares it against the expected position (`clientRect` minus accumulated `_moveDiff`).
+2. Compares it against the expected position (`clientRect` minus the pending movement in `_moveDiff`).
 3. Adjusts `alignmentOffset` to compensate for the drift.
-4. Calls `applyPosition(phase: 'align')` to re-render with the corrected offset.
+4. Applies the corrected offset in `_applyAlign()` with the `align` phase when needed.
 
 This runs on scroll events and ensures the element stays locked to the pointer even when the page scrolls during a drag.
 
@@ -345,12 +356,17 @@ const dy = targetY - rect.top;
 
 // Invert the 2x2 Jacobian to convert viewport delta to CSS offset delta.
 const det = m11 * m22 - m12 * m21;
+if (Math.abs(det) < 1e-10) {
+  res.x = dx;
+  res.y = dy;
+  return res;
+}
 const invDet = 1 / det;
 res.x = (m22 * dx - m21 * dy) * invDet;
 res.y = (-m12 * dx + m11 * dy) * invDet;
 ```
 
-This achieves the same coordinate conversion as the `applyPosition` sandwich (invert container -> translate -> re-apply container), but in a single step by directly inverting the 2x2 Jacobian. It handles arbitrary 2D ancestor transforms (scale, skew, rotation) with only 1 forced reflow (the `getBoundingClientRect` call).
+This achieves the same coordinate conversion as the `applyPosition` sandwich (invert container -> translate -> re-apply container), but in a single step by directly inverting the 2x2 Jacobian. For invertible 2D ancestor transforms it measures the element once with `getBoundingClientRect()`. Reading ancestor styles and resolving transform reference boxes can also require layout.
 
 Falls back to a simple `dx`/`dy` if the determinant is near zero (degenerate/collapsed matrix).
 
@@ -362,7 +378,7 @@ Transform computations are expensive and the same values are often needed for mu
 
 - **Matrix cache** (`_matrixCache` on `DraggableDrag`): Stores `[worldMatrix, inverseWorldMatrix]` pairs keyed by coordinate element. A literal `ShadowRoot` maps to its host, while a currently slotted source maps through its exposed slot. The cache is shared across all `DraggableDragItem` instances in a drag and uses `ObjectCache` validation so matrices can be invalidated without reallocating them.
 - **Client offset cache** (`_clientOffsetCache`): Same pattern for offset container positions.
-- **Module-level singletons** (`ELEMENT_MATRIX`, `TEMP_MATRIX`, `MATRIX`): Reused across all `applyPosition` calls. Zero allocations in the hot path. See [Performance Patterns #4](performance-patterns.md) for details.
+- **Module-level singletons** reuse `ELEMENT_MATRIX` for positioning and `MATRIX` and `ORIGIN_MATRIX` for ancestor transforms. See [Performance Patterns #4](performance-patterns.md) for details.
 - **Resolver elements**: At most one detached compatibility resolver is retained per `Document` in
   a `WeakMap`. It is used only if both native JavaScript matrix routes reject syntax that CSS itself
   accepts; it is never used during move frames.

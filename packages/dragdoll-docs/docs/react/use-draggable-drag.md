@@ -43,7 +43,7 @@ function DraggableBox() {
 ```ts
 function useDraggableDrag<S extends Sensor = Sensor>(
   draggable: Draggable<S> | null,
-  trackMove: boolean = false,
+  trackMove?: boolean,
 ): DraggableDrag<S> | null;
 ```
 

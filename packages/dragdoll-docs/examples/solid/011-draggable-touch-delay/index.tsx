@@ -1,16 +1,21 @@
 /** @jsxImportSource solid-js */
 import { createDefaultStartPredicate } from 'dragdoll';
-import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
+import {
+  useDraggable,
+  useDraggableDrag,
+  useKeyboardMotionSensor,
+  usePointerSensor,
+} from 'dragdoll-solid';
 import { render } from 'solid-js/web';
 
-function DraggableCard() {
+function App() {
   let element: HTMLDivElement | null = null;
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
+  const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
-  const draggable = useDraggable([pointerSensor], {
+  const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
-    // Customize the touch long-press delay (default 250ms). Start-offset
-    // compensation is on by default, so no position modifier is needed.
+    // Require a one-second hold on touchscreens.
     startPredicate: createDefaultStartPredicate({ touchStartDelay: 1000 }),
   });
   const drag = useDraggableDrag(draggable);
@@ -18,6 +23,7 @@ function DraggableCard() {
   const setRefs = (node: HTMLDivElement) => {
     element = node;
     setPointerSensorRef(node);
+    setKeyboardSensorRef(node);
   };
 
   return (
@@ -29,13 +35,4 @@ function DraggableCard() {
   );
 }
 
-function App() {
-  return <DraggableCard />;
-}
-
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Failed to find the root element');
-}
-
-render(() => <App />, root);
+render(() => <App />, document.getElementById('root')!);

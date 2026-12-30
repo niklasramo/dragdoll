@@ -41,7 +41,9 @@ Since `CSSStyleDeclaration` is a **live** object, the cached reference always re
 ```ts
 // Main entry
 import { getStyle } from 'dragdoll';
+```
 
+```ts
 // Sub-path entry
 import { getStyle } from 'dragdoll/utils/get-style';
 ```

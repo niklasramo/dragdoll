@@ -85,6 +85,7 @@ export function createDragPreviewProxies(
 
     // Create the proxy element.
     const proxy = source.ownerDocument.createElement('div');
+    proxy.inert = true;
 
     // Apply basic styles to the proxy element.
     const proxyStyle = proxy.style;

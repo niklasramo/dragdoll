@@ -1,5 +1,5 @@
 import { DndObserver } from 'dragdoll/dnd-observer';
-import { Draggable } from 'dragdoll/draggable';
+import { type AnyDraggable, Draggable } from 'dragdoll/draggable';
 import { PointerSensor } from 'dragdoll/sensors/pointer';
 import { DndObserverContext, useDraggable, useDragPreview } from 'dragdoll-react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -282,6 +282,43 @@ describe('useDraggable', () => {
       expect(observer.draggables.has('id-2')).toBe(true);
       expect(result.current!.id).toBe('id-2');
     });
+  });
+
+  it('only updates subscribers of the selected draggable and switches keys immediately', async () => {
+    const owner = await renderHook(() =>
+      useDraggable([sensor], {
+        elements: () => [testEl],
+        dragPreview: true,
+        sensorProcessingMode: 'immediate',
+      }),
+    );
+    const other = new Draggable<PointerSensor>([]);
+    let renders = 0;
+    const subscriber = await renderHook(
+      ({ selected }) => {
+        renders++;
+        return useDragPreview(selected);
+      },
+      { initialProps: { selected: other as AnyDraggable | null } },
+    );
+    try {
+      const initial = renders;
+      await owner.act(() => {
+        testEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 31 }));
+      });
+      expect(renders).toBe(initial);
+      await subscriber.rerender({ selected: owner.result.current });
+      expect(subscriber.result.current?.draggable).toBe(owner.result.current);
+      await subscriber.rerender({ selected: null });
+      expect(subscriber.result.current).toBeNull();
+      const disconnected = renders;
+      await owner.act(() => sensor.cancel());
+      expect(renders).toBe(disconnected);
+    } finally {
+      await subscriber.unmount();
+      await owner.unmount();
+      other.destroy();
+    }
   });
 
   it('keeps the active preview when a previous exit completes', async () => {

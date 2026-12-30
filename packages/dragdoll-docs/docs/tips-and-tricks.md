@@ -6,7 +6,7 @@ DragDoll is designed to work only in a browser environment, but it can be _impor
 
 ## Handling Natively Draggable Elements
 
-Image (`<img>`) and anchor (`<a>`) elements are natively draggable in the browser, meaning that their [`draggable`](https://developer.mozilla.org/en-US/Web/HTML/Global_attributes/draggable) attribute is set to `true` by default. This behavior _will_ interfere with any custom dragging behavior.
+Browsers can start native drags on images and links when the [`draggable`](https://developer.mozilla.org/en-US/Web/HTML/Global_attributes/draggable) attribute is omitted. This can interrupt a pointer drag.
 
 PointerSensor handles this automatically via the [`preventNativeDrag`](/pointer-sensor#preventnativedrag) setting, which is **enabled by default**. It prevents native drag by calling `preventDefault()` on the window's `dragstart` event when a pointer interaction starts.
 
@@ -16,7 +16,7 @@ PointerSensor handles this automatically via the [`preventNativeDrag`](/pointer-
 
 When dragging an anchor (`<a>`) element or any other element that is clickable (e.g. has a click handler), a click event would normally fire after the drag ends, triggering unintended navigation or actions.
 
-DragDoll handles this automatically via the [`preventClickOnEnd`](/draggable#preventclickonend) setting, which is **enabled by default**: when a drag ends, the next click on the sensor element is blocked via `preventDefault()` + `stopPropagation()` in the capture phase. Note that with the **default** start predicate a plain tap/click never commits a drag in the first place (movement threshold on clickable elements, long-press on touch), so normal clicks keep working out of the box — the blocker only ever fires for gestures that actually became drags.
+DragDoll handles this automatically via the [`preventClickOnEnd`](/draggable#preventclickonend) setting, which is **enabled by default**: when a drag ends, the next trusted click that reaches the sensor element is blocked via `preventDefault()` + `stopPropagation()` in the capture phase. Note that with the **default** start predicate a plain tap/click on a link or button never commits a drag in the first place (movement threshold on clickable elements, long-press on touch), so normal clicks keep working out of the box — the blocker only ever fires for gestures that actually became drags.
 
 **Key features:**
 
@@ -115,7 +115,13 @@ A few native touch behaviors are the browser's to control, not the library's —
 - **Edge-swipe back/forward navigation.** On mobile, horizontal drags starting near the screen edge can be hijacked by the browser's back/forward gesture before a drag commits. There's no fully reliable cross-browser fix; for full-screen/app-like UIs, keep draggable content away from the very edges, or — for a dedicated non-scrolling drag surface — use `touch-action: none` (see strategy 2 above).
 - **Pinch-zoom on a single draggable.** Two fingers on the _same_ draggable can start a pinch, which the browser may resolve by cancelling the drag. `touch-action: manipulation` keeps pinch-zoom enabled by design; use `touch-action: none` on a dedicated drag surface if you want to suppress it there.
 
-**Multi-finger / multi-item dragging is supported by default.** Each [`PointerSensor`](/pointer-sensor) tracks a single pointer, so N fingers on N different draggables run as N simultaneous, independent drags — no extra setup. (This is also why DragDoll does _not_ globally suppress multi-touch: doing so would break simultaneous dragging.)
+### Dragging two items independently
+
+Give each item its own [`PointerSensor`](/pointer-sensor) and [`Draggable`](/draggable). Each sensor tracks one pointer. Lifting one finger ends only its drag. Keep preview and drop state per drag, for example on [`drag.data`](/draggable-drag#data). Returning several elements from one draggable moves them together under one pointer.
+
+Try dragging two cards with two fingers in the [Core](/examples#dndobserver-basic), [React](/react/examples#dndobserver-basic) or [Solid](/solid/examples#dndobserver-basic) example. These cards are dedicated drag surfaces, so they use `touch-action: none` and start immediately. The surrounding area still allows pinch zoom. On scrollable content the default long press works with separate sensors, though the browser can take over a gesture to scroll or zoom.
+
+The [sortable list](/examples#sortable-list-accessible) accepts one reorder at a time because its rows share a single pending order. This restriction belongs to the example.
 
 ## Per-drag custom data
 

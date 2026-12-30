@@ -102,9 +102,7 @@ export class BaseMotionSensor<E extends BaseMotionSensorEvents = BaseMotionSenso
       const deltaX = this._direction.x * speedFactor;
       const deltaY = this._direction.y * speedFactor;
 
-      // Trigger move event if the clientX/Y needs change. Note that calling
-      // this._move() automatically updates clientX/Y values also so we don't
-      // need to do it here.
+      // _move updates the sensor position and emits only when we call it.
       if (deltaX || deltaY) {
         const moveEvent = this._moveEvent;
         moveEvent.x = this.drag.x + deltaX;

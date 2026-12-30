@@ -1,12 +1,18 @@
-import { createDefaultStartPredicate, Draggable, PointerSensor } from 'dragdoll';
+import {
+  createDefaultStartPredicate,
+  Draggable,
+  KeyboardMotionSensor,
+  PointerSensor,
+} from 'dragdoll';
 
 const element = document.querySelector('.draggable') as HTMLElement;
 const pointerSensor = new PointerSensor(element);
 
-new Draggable<PointerSensor>([pointerSensor], {
+const keyboardSensor = new KeyboardMotionSensor(element);
+
+new Draggable([pointerSensor, keyboardSensor], {
   elements: () => [element],
-  // Customize the touch long-press delay (the default is 250ms). Start-offset
-  // compensation is on by default, so no position modifier is needed here.
+  // Require a one-second hold on touchscreens.
   startPredicate: createDefaultStartPredicate({ touchStartDelay: 1000 }),
   onStart: () => {
     element.classList.add('dragging');

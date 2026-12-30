@@ -16,4 +16,4 @@ DragDoll Solid is a thin and performant SolidJS wrapper for the [DragDoll](/) dr
 
 ## Caveats
 
-Being a wrapper over a vanilla JS library often comes with a few caveats, and such is the case with this wrapper also. The [`container`](/draggable#container) option of the [`Draggable`](/draggable) class is only _partially_ supported because it will make the core library move DOM nodes under a different node for the duration of the drag. Solid has its own API ([`Portal`](https://docs.solidjs.com/concepts/control-flow/portal#portal)) for moving DOM nodes around, which is very tricky to support in a wrapper. Read more about this in the [`useDraggable`](/solid/use-draggable#container) docs.
+`useDraggable` omits the core [`container`](/draggable#container) option so that Solid keeps ownership of the source nodes. To display the drag outside a scroll container, enable [`dragPreview`](/solid/use-draggable#dragpreview) and render a [`<DragPreview>`](/solid/drag-preview). Use [`dragPreviewContainer`](/solid/use-draggable#dragpreviewcontainer) to choose where the proxies appear.

@@ -16,31 +16,31 @@ The React integration solves this with the [`dragPreview`](/react/use-draggable#
 Return the element itself. It moves in its current parent via CSS `transform`.
 
 ```tsx
-const elementRef = useRef<HTMLDivElement>(null);
-const [pointerSensor, setPointerSensorRef] = usePointerSensor();
+import { useDraggable, usePointerSensor } from 'dragdoll-react';
+import { useCallback, useRef } from 'react';
 
-const draggableSettings = useMemo(
-  () => ({
+function Card() {
+  const elementRef = useRef<HTMLDivElement | null>(null);
+  const [pointerSensor, setPointerSensorRef] = usePointerSensor();
+  useDraggable([pointerSensor], {
     elements: () => (elementRef.current ? [elementRef.current] : []),
-  }),
-  [],
-);
-const draggable = useDraggable([pointerSensor], draggableSettings);
+  });
 
-const setRefs = useCallback(
-  (node: HTMLDivElement | null) => {
-    elementRef.current = node;
-    setPointerSensorRef(node);
-  },
-  [setPointerSensorRef],
-);
+  const setRefs = useCallback(
+    (node: HTMLDivElement | null) => {
+      elementRef.current = node;
+      setPointerSensorRef(node);
+    },
+    [setPointerSensorRef],
+  );
 
-return <div ref={setRefs}>Drag me</div>;
+  return <div ref={setRefs}>Drag me</div>;
+}
 ```
 
 **How it works:** The [`Draggable`](/draggable) tracks sensor movement and applies a CSS `transform` to the element on each frame. No reparenting, no cloning. The element stays in its original DOM position.
 
-**When to use:** Most drag scenarios. The simplest pattern with zero overhead.
+**When to use:** Most drag scenarios. It needs no extra DOM nodes.
 
 **Limitation:** Because the element stays in its original parent, it cannot escape `overflow: hidden`, scroll containers, or stacking context boundaries. If you need that, use Pattern 2 instead.
 
@@ -48,53 +48,51 @@ return <div ref={setRefs}>Drag me</div>;
 
 ## Pattern 2: Drag Preview
 
-Enable [`dragPreview`](/react/use-draggable#dragpreview) and use the [`<DragPreview>`](/react/drag-preview) component. A non-React proxy element is created automatically for each element returned by `elements`, reparented to the source element's `ownerDocument.body`, and moved during the drag. The original elements stay in place.
+Enable [`dragPreview`](/react/use-draggable#dragpreview) and use the [`<DragPreview>`](/react/drag-preview) component. A non-React proxy element is created automatically for each element returned by `elements`, moved to the preview container (by default the source document’s body), and dragged in place of its source. The original elements stay in place.
 
 ```tsx
-const elementRef = useRef<HTMLDivElement>(null);
-const [pointerSensor, setPointerSensorRef] = usePointerSensor();
+import { getLocalOffset } from 'dragdoll';
+import { DragPreview, useDraggable, usePointerSensor } from 'dragdoll-react';
+import { useCallback, useRef } from 'react';
 
-const draggableSettings = useMemo(
-  () => ({
+function Card() {
+  const elementRef = useRef<HTMLDivElement | null>(null);
+  const [pointerSensor, setPointerSensorRef] = usePointerSensor();
+  const draggable = useDraggable([pointerSensor], {
     elements: () => (elementRef.current ? [elementRef.current] : []),
     dragPreview: true,
-    onEnd: (drag: { items: { clientRect: { x: number; y: number } }[] }) => {
+    onEnd: (drag) => {
       const el = elementRef.current;
       const item = drag.items[0];
       if (!el || !item) return;
 
-      const offset = getLocalOffset(el, item.clientRect.x, item.clientRect.y);
-      const parts = (getComputedStyle(el).translate || '').split(' ');
-      const x = (parseFloat(parts[0]) || 0) + offset.x;
-      const y = (parseFloat(parts[1]) || 0) + offset.y;
-      el.style.translate = `${x}px ${y}px`;
+      // This card uses a pixel translation and starts at (0, 0).
+      const delta = getLocalOffset(el, item.clientRect.x, item.clientRect.y);
+      const [x, y] = el.style.translate.split(' ').map(parseFloat);
+      el.style.translate = `${(x || 0) + delta.x}px ${(y || 0) + delta.y}px`;
     },
-  }),
-  [],
-);
-const draggable = useDraggable([pointerSensor], draggableSettings);
+  });
 
-const setRefs = useCallback(
-  (node: HTMLDivElement | null) => {
-    elementRef.current = node;
-    setPointerSensorRef(node);
-  },
-  [setPointerSensorRef],
-);
+  const setRefs = useCallback(
+    (node: HTMLDivElement | null) => {
+      elementRef.current = node;
+      setPointerSensorRef(node);
+    },
+    [setPointerSensorRef],
+  );
 
-return (
-  <>
-    <div ref={setRefs}>Drag me</div>
-    <DragPreview draggable={draggable}>
-      {({ sourceElement, exiting }) => (
-        <div className={exiting ? 'fade-out' : ''}>{sourceElement.textContent}</div>
-      )}
-    </DragPreview>
-  </>
-);
+  return (
+    <>
+      <div ref={setRefs}>Drag me</div>
+      <DragPreview draggable={draggable}>
+        {({ sourceElement }) => <div>{sourceElement.textContent}</div>}
+      </DragPreview>
+    </>
+  );
+}
 ```
 
-**How it works:** When `dragPreview: true` is set, the [`Draggable`](/draggable) creates a plain DOM proxy element for each element returned by `elements`, positions each proxy to overlap its source, reparents it to the source element's `ownerDocument.body`, and moves it during the drag. The [`<DragPreview>`](/react/drag-preview) component uses `createPortal` to render your React content into each proxy — giving you full React rendering power without breaking reconciliation. In the default container, the proxies escape source-root clipping and stacking contexts.
+**How it works:** When `dragPreview: true` is set, the [`Draggable`](/draggable) creates a plain DOM proxy element for each element returned by `elements`, positions each proxy to overlap its source, moves it to the preview container, and updates its position during the drag. The [`<DragPreview>`](/react/drag-preview) component uses `createPortal` to render your React content into each proxy — giving you full React rendering power without breaking reconciliation. In the default container, the proxies escape source-root clipping and stacking contexts.
 
 **When to use:** When you want the original to remain visible during drag (e.g. dimmed). When you need a different visual during drag (e.g. a simplified or styled preview). When the element is inside a scroll container or a parent with `overflow: hidden` that would clip the dragged element.
 
@@ -111,15 +109,13 @@ return (
 Both patterns work with multiple elements. Return multiple elements from the `elements` setting and they all move together following the same sensor input.
 
 ```tsx
-const draggableSettings = useMemo(
-  () => ({
-    elements: () => elementRefs.current.filter((el): el is HTMLDivElement => !!el),
-  }),
-  [],
-);
+const elementRefs = useRef<(HTMLDivElement | null)[]>([]);
+const draggable = useDraggable([pointerSensor], {
+  elements: () => elementRefs.current.filter((el): el is HTMLDivElement => !!el),
+});
 ```
 
-When using Pattern 2 with multiple elements, the [`<DragPreview>`](/react/drag-preview) render function is called once per proxy with the `index` prop so you can differentiate between items.
+For Pattern 2, add `dragPreview: true` to these settings. With multiple elements, the [`<DragPreview>`](/react/drag-preview) render function receives an `index` for each proxy so you can differentiate between items.
 
 ```tsx
 <DragPreview draggable={draggable}>{({ index }) => <div>ITEM {index + 1}</div>}</DragPreview>
@@ -129,11 +125,11 @@ When using Pattern 2 with multiple elements, the [`<DragPreview>`](/react/drag-p
 
 ## Choosing a Pattern
 
-| Pattern         | Original moves | Original stays visible | Escapes overflow | Needs end alignment |
-| --------------- | :------------: | :--------------------: | :--------------: | :-----------------: |
-| 1. Direct Drag  |      Yes       |           —            |        No        |         No          |
-| 2. Drag Preview |       No       |          Yes           |       Yes        |         Yes         |
+| Pattern         | Original moves | Original stays visible | Escapes overflow |    Needs end alignment    |
+| --------------- | :------------: | :--------------------: | :--------------: | :-----------------------: |
+| 1. Direct Drag  |      Yes       |           —            |        No        |            No             |
+| 2. Drag Preview |       No       |          Yes           |    By default    | Only for free positioning |
 
 Both patterns can return multiple elements.
 
-**Start with Pattern 1 (Direct Drag).** It's the simplest and has zero overhead. Only reach for Pattern 2 when you need a visible placeholder, a custom preview, or need to escape overflow boundaries.
+**Start with Pattern 1 (Direct Drag).** It moves the original without creating extra DOM nodes. Only reach for Pattern 2 when you need a visible placeholder, a custom preview, or need to escape overflow boundaries.

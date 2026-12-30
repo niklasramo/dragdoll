@@ -7,6 +7,8 @@ Offsets the dragged element's position on drag start to compensate for any curso
 > [!NOTE]
 > This modifier is included in the `Draggable`'s default [`positionModifiers`](/draggable#positionmodifiers), so it is active out of the box and pairs with the default [`startPredicate`](/draggable#startpredicate). You only need to reference it explicitly when you **override** `positionModifiers` and want to keep the start-offset behavior — in which case include it in your array (typically first).
 
+For a custom sensor, provide `startX` and `startY` on `sensor.drag` or on the event that starts the drag. The modifier prefers the coordinates on `sensor.drag` and does nothing if either coordinate is missing. The exported `StartOffsetSensor` and `StartOffsetSensorEvents` types describe these optional fields.
+
 ## Example
 
 ```ts
@@ -37,7 +39,7 @@ const draggable = new Draggable([pointerSensor], {
 ## Syntax
 
 ```ts
-const startOffsetModifier: DraggableModifier<Sensor>;
+declare const startOffsetModifier: DraggableModifier<Sensor>;
 ```
 
 ## Returns

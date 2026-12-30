@@ -82,6 +82,8 @@ body {
 }
 
 .sortable-item {
+  display: flex;
+  gap: 4px;
   list-style: none;
   overflow-anchor: none;
   margin: 0;
@@ -102,7 +104,23 @@ body {
     z-index: 1000;
   }
 
+  & button {
+    width: var(--item-height);
+    border: 1px solid var(--item-border-color);
+    border-radius: inherit;
+    background: var(--item-bg-color);
+    color: inherit;
+    font-size: 18px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+
   & a {
+    flex: 1;
     display: flex;
     align-items: center;
     height: var(--item-height);

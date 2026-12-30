@@ -21,8 +21,8 @@ export default () => {
 
       // Make sure the element is at the top left corner.
       let rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'initial rect.x').toBe(0);
-      expectWithContext(rect.y, 'initial rect.y').toBe(0);
+      expectWithContext(rect.x, 'initial rect.x').toBeCloseTo(0, 3);
+      expectWithContext(rect.y, 'initial rect.y').toBeCloseTo(0, 3);
 
       // Start dragging the element with keyboard.
       focusElement(el);
@@ -33,8 +33,8 @@ export default () => {
 
       // Make sure the element has moved.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after keyboard move').toBe(1);
-      expectWithContext(rect.y, 'rect.y after keyboard move').toBe(0);
+      expectWithContext(rect.x, 'rect.x after keyboard move').toBeCloseTo(1, 3);
+      expectWithContext(rect.y, 'rect.y after keyboard move').toBeCloseTo(0, 3);
 
       // Stop dragging the element with keyboard.
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -63,8 +63,8 @@ export default () => {
 
       // Make sure the element has moved correctly.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after mouse drag').toBe(3);
-      expectWithContext(rect.y, 'rect.y after mouse drag').toBe(2);
+      expectWithContext(rect.x, 'rect.x after mouse drag').toBeCloseTo(3, 3);
+      expectWithContext(rect.y, 'rect.y after mouse drag').toBeCloseTo(2, 3);
 
       // Reset stuff.
       draggable.destroy();

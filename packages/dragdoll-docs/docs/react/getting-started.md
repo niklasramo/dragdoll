@@ -1,6 +1,6 @@
 # Getting Started
 
-`dragdoll-react` is distributed as ES modules via subpath exports. Each module has its own entry point so you can import only what you need. That being said, _everything_ is also exported via the root `dragdoll-react` module to provide a bit better developer experience.
+`dragdoll-react` ships as ES modules. Import the public API from `dragdoll-react` or use the subpaths shown in the reference.
 
 ## Installation
 
@@ -13,13 +13,13 @@ npm install dragdoll-react@2
 With peer dependencies:
 
 ```bash
-npm install dragdoll-react@2 dragdoll@2 eventti tikki react react-dom
+npm install dragdoll-react@2 dragdoll@2 eventti@^4.0.4 tikki@^3.0.2 react react-dom
 ```
 
 ## Peer Dependencies
 
 - [`dragdoll`](https://github.com/niklasramo/dragdoll) (^2.0.0)
-  - Core library for drag and drop functionality. Brings its own peer dependencies ([`eventti`](https://github.com/niklasramo/eventti) and [`tikki`](https://github.com/niklasramo/tikki)) that you will also need to install.
+  - Core library for drag and drop functionality. See the [core peer dependencies](/getting-started#peer-dependencies) for compatible `eventti` and `tikki` versions.
 - [`react`](https://github.com/facebook/react) (>=18.0.0)
 - [`react-dom`](https://github.com/facebook/react) (>=18.0.0)
 

@@ -13,7 +13,6 @@ import {
   useDndObserver,
   useDraggable,
   useDraggableAutoScroll,
-  useDraggableDrag,
   useDroppable,
   useKeyboardMotionSensor,
   usePointerSensor,
@@ -30,25 +29,20 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
-// Shared, stateless default start predicate. Composing it (instead of starting
-// immediately) gives touch devices the long-press behavior, which keeps native
-// scrolling (the lists scroll!) working and stops the browser from cancelling
-// the drag when it would otherwise claim the gesture as a scroll.
+// Preserve the default touch delay so the lists still scroll.
 const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
 
 type ListId = 'left' | 'right';
 
-// Helper to get container info from a droppable element
 function getContainerInfo(container: HTMLElement): { listId: ListId; index: number } {
   return {
-    listId: (container.getAttribute('data-list-id') || 'left') as ListId,
-    index: parseInt(container.getAttribute('data-index') || '0', 10),
+    listId: container.dataset.listId as ListId,
+    index: Number(container.dataset.index),
   };
 }
 
 const dragContainer = document.getElementById('drag-container') as HTMLElement;
 
-// Helper to create a drag preview element
 function createDragPreviewElement(element: HTMLElement, draggableId: string): HTMLElement {
   const rect = element.getBoundingClientRect();
   const clone = element.cloneNode(true) as HTMLElement;
@@ -59,46 +53,12 @@ function createDragPreviewElement(element: HTMLElement, draggableId: string): HT
   clone.style.top = `${rect.top}px`;
   clone.style.transform = '';
   clone.classList.add('drag-preview', 'dragging');
-  clone.setAttribute('aria-hidden', 'true');
+  clone.inert = true;
   clone.setAttribute('data-id', draggableId);
-  clone.tabIndex = -1;
   dragContainer.appendChild(clone);
   return clone;
 }
 
-// Helper to cleanup after drag ends
-function cleanupDrag(
-  previewElement: HTMLElement | null,
-  originalElement: HTMLElement | null,
-  draggableId: string,
-  bestMatch: Droppable | null,
-  setHiddenIds: React.Dispatch<React.SetStateAction<Set<string>>>,
-  bestMatchMap: Map<AnyDraggable, Droppable>,
-  draggable: AnyDraggable,
-  includeAnimate = false,
-) {
-  try {
-    previewElement?.remove();
-  } catch {
-    // Ignore removal errors
-  }
-  if (originalElement) {
-    originalElement.classList.remove('dragging', 'hidden');
-    if (includeAnimate) {
-      originalElement.classList.remove('animate');
-    }
-  }
-  setHiddenIds((prev) => {
-    if (!prev.has(draggableId)) return prev;
-    const next = new Set(prev);
-    next.delete(draggableId);
-    return next;
-  });
-  bestMatch?.element?.removeAttribute('data-draggable-over');
-  bestMatchMap.delete(draggable);
-}
-
-// Helper to find the best matching droppable from contacts
 function findBestMatch(contacts: ReadonlySet<Droppable>, draggableId: string): Droppable | null {
   for (const droppable of contacts) {
     const containedId = droppable.element?.getAttribute('data-draggable-contained') || '';
@@ -112,12 +72,11 @@ function findBestMatch(contacts: ReadonlySet<Droppable>, draggableId: string): D
   return null;
 }
 
-// Helper to calculate target position for animation
 function getTargetPosition(container: HTMLElement) {
   const rect = container.getBoundingClientRect();
   const style = getComputedStyle(container);
-  const borderLeft = parseFloat(style.borderLeftWidth || '0') || 0;
-  const borderTop = parseFloat(style.borderTopWidth || '0') || 0;
+  const borderLeft = parseFloat(style.borderLeftWidth);
+  const borderTop = parseFloat(style.borderTopWidth);
   return {
     left: rect.left + borderLeft + 10,
     top: rect.top + borderTop + 10,
@@ -127,9 +86,6 @@ function getTargetPosition(container: HTMLElement) {
 // Collision detector factory
 const collisionDetector = (ctx: DndObserver<AdvancedCollisionData>) =>
   new AdvancedCollisionDetector(ctx);
-
-// Constants
-const ANIMATION_EPSILON = 0.5; // Minimum distance to trigger animation
 
 const DraggableCardMemo = memo(function DraggableCard({
   draggableId,
@@ -159,9 +115,8 @@ const DraggableCardMemo = memo(function DraggableCard({
       // Don't start while the drop animation is playing; otherwise defer to the
       // default (touch long-press keeps the lists scrollable, mouse threshold).
       startPredicate: (data: Parameters<typeof defaultPredicate>[0]) =>
-        elementRef.current?.classList.contains('animate') ? false : defaultPredicate(data),
+        elementRef.current?.classList.contains('hidden') ? false : defaultPredicate(data),
       onStart: () => {
-        elementRef.current?.classList.add('dragging', 'hidden');
         onDragStart(draggableId);
       },
     }),
@@ -180,12 +135,10 @@ const DraggableCardMemo = memo(function DraggableCard({
     [scrollContainerRefs],
   );
 
-  const draggable = useDraggableAutoScroll(
+  useDraggableAutoScroll(
     useDraggable([pointerSensor, keyboardSensor], draggableSettings),
     autoScrollSettings,
   );
-
-  useDraggableDrag(draggable);
 
   const setRefs = useCallback(
     (node: HTMLDivElement | null) => {
@@ -230,7 +183,7 @@ const DroppableZoneMemo = memo(function DroppableZone({
       className="droppable"
       data-list-id={listId}
       data-index={index}
-      {...(containedDraggableId ? { 'data-draggable-contained': containedDraggableId } : {})}
+      data-draggable-contained={containedDraggableId}
     >
       {children}
     </div>
@@ -316,7 +269,6 @@ function App() {
 
   const moveDraggableWithinReact = useCallback(
     (id: string, fromList: ListId, fromIndex: number, toList: ListId, toIndex: number) => {
-      if (fromList === toList && fromIndex === toIndex) return;
       updateSlot(fromList, fromIndex, null);
       updateSlot(toList, toIndex, id);
     },
@@ -348,75 +300,55 @@ function App() {
       const draggableId = previewElement.getAttribute('data-id') || '';
       if (!draggableId) return;
 
-      const bestMatch = bestMatchMapRef.current.get(draggable) || null;
-      const originalElement = elementMapRef.current.get(draggableId) || null;
-      const originalContainer = originalElement?.parentElement as HTMLElement | null;
-      const targetContainer =
-        !canceled && bestMatch ? (bestMatch.element as HTMLElement) : originalContainer;
+      const original = elementMapRef.current.get(draggableId);
+      const from = original?.parentElement;
+      const match = bestMatchMapRef.current.get(draggable);
+      const to = canceled ? from : (match?.element ?? from);
 
-      if (!originalContainer || !targetContainer) {
-        cleanupDrag(
-          previewElement,
-          originalElement,
-          draggableId,
-          bestMatch,
-          setHiddenIds,
-          bestMatchMapRef.current,
-          draggable,
-        );
-        return;
+      function finish() {
+        previewElement?.remove();
+        match?.element?.removeAttribute('data-draggable-over');
+        bestMatchMapRef.current.delete(draggable);
+        setHiddenIds((previous) => {
+          const next = new Set(previous);
+          next.delete(draggableId);
+          return next;
+        });
       }
 
-      // Move item in React state if needed
-      const from = getContainerInfo(originalContainer);
-      const to = getContainerInfo(targetContainer);
-      moveDraggableWithinReact(draggableId, from.listId, from.index, to.listId, to.index);
+      if (!original || !from || !to) return finish();
 
-      // Animate preview to final position
-      const baseLeft = parseFloat(previewElement.style.left || '0');
-      const baseTop = parseFloat(previewElement.style.top || '0');
-      const targetPos = getTargetPosition(targetContainer);
-      const currentPos = previewElement.getBoundingClientRect();
-      const deltaX = targetPos.left - currentPos.left;
-      const deltaY = targetPos.top - currentPos.top;
+      // Measure before moving the original. The preview stays in the overlay.
+      const target = getTargetPosition(to as HTMLElement);
+      const current = previewElement.getBoundingClientRect();
+      const dx = target.left - current.left;
+      const dy = target.top - current.top;
 
-      // Skip animation if already at target position
-      if (Math.abs(deltaX) < ANIMATION_EPSILON && Math.abs(deltaY) < ANIMATION_EPSILON) {
-        cleanupDrag(
-          previewElement,
-          originalElement,
+      if (from !== to) {
+        const focused = document.activeElement === original;
+        const source = getContainerInfo(from);
+        const destination = getContainerInfo(to as HTMLElement);
+        moveDraggableWithinReact(
           draggableId,
-          bestMatch,
-          setHiddenIds,
-          bestMatchMapRef.current,
-          draggable,
+          source.listId,
+          source.index,
+          destination.listId,
+          destination.index,
         );
-        return;
-      }
-
-      // Animate preview to target position
-      const finalTranslateX = targetPos.left - baseLeft;
-      const finalTranslateY = targetPos.top - baseTop;
-      previewElement.classList.add('animating');
-      previewElement.clientHeight; // Force reflow
-      previewElement.style.transform = `translate(${finalTranslateX}px, ${finalTranslateY}px)`;
-
-      const onTransitionEnd = (e: TransitionEvent) => {
-        if (e.target === previewElement && e.propertyName === 'transform') {
-          cleanupDrag(
-            previewElement,
-            originalElement,
-            draggableId,
-            bestMatch,
-            setHiddenIds,
-            bestMatchMapRef.current,
-            draggable,
-            true, // Include 'animate' class removal
+        if (focused) {
+          // The card remounts in its new slot.
+          requestAnimationFrame(() =>
+            elementMapRef.current.get(draggableId)?.focus({ preventScroll: true }),
           );
-          document.body.removeEventListener('transitionend', onTransitionEnd);
         }
-      };
-      document.body.addEventListener('transitionend', onTransitionEnd);
+      }
+
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return finish();
+      const animation = previewElement.animate(
+        [{ translate: '0px 0px' }, { translate: `${dx}px ${dy}px` }],
+        { duration: 300, easing: 'cubic-bezier(0.33, 0.975, 0, 1.65)' },
+      );
+      animation.onfinish = animation.oncancel = finish;
     },
   });
 

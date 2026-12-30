@@ -53,14 +53,13 @@ function useDraggable<S extends Sensor = Sensor>(
 
 ### sensors
 
-Array of [sensor](/sensor) instances. Sensors can be `null` while initializing. The hook will instantiate the draggable when sensors are available. When sensors change, they are updated in-place without recreating the draggable instance.
+Pass the instances returned by the sensor hooks. The first render returns `null` for the draggable. After mount, the hook creates an instance even if the array is empty or all entries are `null`. It filters out `null` entries and updates the sensor list in place. Removing the active sensor stops the current drag.
 
 ### settings
 
 Configuration settings for the [`Draggable`](/draggable) instance. Extends core [`DraggableOptions`](/draggable#draggableoptions) (excluding [`container`](/draggable#container)) with additional React-specific settings.
 
-> [!WARNING]
-> You **MUST** memoize the settings object (e.g. with `useMemo`) to prevent unnecessary re-evaluations and performance issues.
+Memoization is optional. Reuse expensive configuration and keep modifier functions stable to avoid unnecessary settings updates. Pass a new object when changing options.
 
 As per React's declarative nature, these settings are always merged with the [default settings](/draggable#settings) and then provided to the [`Draggable`](/draggable) instance. This way there will be no cumulative effect of settings changes over time meaning that the old settings will be completely overridden by the new settings.
 
@@ -98,14 +97,14 @@ This is useful when you need the proxy to live in a specific stacking context or
 type dragPreviewExitTimeout = number | undefined;
 ```
 
-If set to a positive number, enables exit animation for drag previews. When the drag ends, the proxy element stays alive in an "exiting" state instead of being removed immediately. The [`<DragPreview>`](/react/drag-preview) render function receives `exiting: true` and a `done()` callback. Call `done()` when your animation finishes to remove the proxy.
+If set to a positive number, enables exit animation for drag previews. When the drag ends, the proxy element stays alive in an "exiting" state instead of being removed immediately. The [`<DragPreview>`](/react/drag-preview) render function receives `exiting: true` and a `done()` callback. Call `done()` when all exit animations finish to clean up the preview. The callback is shared by all proxies for this drag.
 
 The proxy is removed automatically when the timeout expires. Starting another preview for the same draggable finishes the previous exit immediately. A later call to the old `done()` has no effect.
 
 Only used when [`dragPreview`](#dragpreview) is `true`.
 
 - Optional.
-- Default is `undefined` (no exit animation, proxy removed immediately on drag end).
+- Default is `undefined` (no exit animation).
 
 #### id
 
@@ -113,7 +112,7 @@ Only used when [`dragPreview`](#dragpreview) is `true`.
 type id = DraggableId;
 ```
 
-The `id` is a unique identifier for the draggable that is assigned as the draggable's [`id`](/draggable#id-1) property.
+The `id` is a unique identifier for the draggable that is assigned as the draggable's [`id`](/draggable#id) property.
 
 > [!IMPORTANT]  
 > The `Draggable` instance will be _automatically recreated_ when the `id` setting is explicitly provided and changed.
@@ -157,7 +156,7 @@ type startPredicate = (data: {
 Check the [`startPredicate`](/draggable#startpredicate) core docs for more info.
 
 - Optional.
-- Default is `defaultStartPredicate`.
+- Default is the predicate returned by [`createDefaultStartPredicate()`](/draggable-helpers#createdefaultstartpredicate).
 
 #### elements
 
@@ -170,10 +169,10 @@ type elements = (data: {
 
 A function that should return all the elements you want to move during the drag. The function is called when the drag is starting so you can dynamically change the returned array of elements.
 
-This pattern lends itself pretty handy in React as you can use refs within the function and dynamically get the current values of all the refs of elements you want to drag around.
+Read your element refs inside this callback so each drag uses the current DOM nodes.
 
 > [!IMPORTANT]
-> The core [`Draggable`](/draggable) class will modify the elements' inline transform styles. So it's important that you don't modify the elements' inline transform styles via React during the drag.
+> During a direct drag, let DragDoll control the element’s inline `transform`. When [`dragPreview`](#dragpreview) is enabled, DragDoll applies the transform to the proxy and leaves the original in place.
 
 Check the [`elements`](/draggable#elements) core docs for more info.
 
@@ -213,7 +212,7 @@ type applyPosition = (data: {
 Check the [`applyPosition`](/draggable#applyposition) core docs for more info.
 
 - Optional.
-- Default is a (very involved) function that applies the position, container offset, alignment offset and matrix transform offsets the element's transform property, while respecting the element's original transform and transform origin.
+- The default applies movement and alignment to the element's transform while preserving its original transform and transform origin.
 
 #### computeClientRect
 
@@ -261,6 +260,18 @@ Check the [`dndGroups`](/draggable#dndgroups) core docs for more info.
 
 - Optional.
 - Default is `undefined` (no groups, meaning the draggable won't match any droppables that use Set-based matching).
+
+#### preventClickOnEnd
+
+See [`preventClickOnEnd`](/draggable#preventclickonend). The default suppresses the click after a committed pointer drag. Pass `false` or a callback to change that behavior.
+
+#### preventTextSelection
+
+See [`preventTextSelection`](/draggable#preventtextselection). The default locks text selection during a drag. Pass `false` to opt out.
+
+#### capturePointer
+
+See [`capturePointer`](/draggable#capturepointer). With Pointer Events, the default requests capture on the body of the first item's document. Pass `false` to disable capture or a callback to choose the target.
 
 #### onPrepareStart
 
@@ -341,10 +352,10 @@ Returns the [`Draggable`](/draggable) instance or `null` if there are no sensors
 ### UseDraggableSettings
 
 ```ts
-// Import
 import type { UseDraggableSettings } from 'dragdoll-react';
+```
 
-// Interface
+```ts
 interface UseDraggableSettings<S extends Sensor = Sensor> extends Omit<
   Partial<DraggableOptions<S>>,
   'container'

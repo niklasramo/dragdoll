@@ -103,11 +103,10 @@ const draggable = new Draggable([customSensor], {
 ## Class
 
 ```ts
-class BaseMotionSensor<E extends BaseMotionSensorEvents = BaseMotionSensorEvents>
-  extends BaseSensor<E>
-  implements Sensor<E>
-{
-  constructor() {}
+declare class BaseMotionSensor<
+  E extends BaseMotionSensorEvents = BaseMotionSensorEvents,
+> extends BaseSensor<E> {
+  constructor();
 }
 ```
 
@@ -191,7 +190,7 @@ baseMotionSensor.off('start', id);
 ## Events
 
 > [!NOTE]
-> To minimize memory allocations, event data objects are pooled and mutated between events. Treat them as read-only and do not store them for later use. If you need to persist the data, extract the specific values you need or clone the object.
+> Sensors can reuse event objects and update them in place. Treat each event as read-only and copy any values you need after the callback returns.
 
 ### start
 
@@ -234,10 +233,10 @@ Payload follows the [`BaseMotionSensorTickEvent`](#basemotionsensortickevent) in
 ### BaseMotionSensorTickEvent
 
 ```ts
-// Import
 import type { BaseMotionSensorTickEvent } from 'dragdoll/sensors/base-motion';
+```
 
-// Interface
+```ts
 interface BaseMotionSensorTickEvent {
   type: 'tick';
   time: number;
@@ -248,10 +247,10 @@ interface BaseMotionSensorTickEvent {
 ### BaseMotionSensorEvents
 
 ```ts
-// Import
 import type { BaseMotionSensorEvents } from 'dragdoll/sensors/base-motion';
+```
 
-// Interface
+```ts
 interface BaseMotionSensorEvents extends BaseSensorEvents {
   tick: BaseMotionSensorTickEvent;
 }
@@ -260,10 +259,10 @@ interface BaseMotionSensorEvents extends BaseSensorEvents {
 ### BaseMotionSensorDragData
 
 ```ts
-// Import
 import type { BaseMotionSensorDragData } from 'dragdoll/sensors/base-motion';
+```
 
-// Interface
+```ts
 interface BaseMotionSensorDragData {
   readonly startX: number;
   readonly startY: number;

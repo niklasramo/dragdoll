@@ -3,6 +3,7 @@ import type { DroppableOptions } from 'dragdoll/droppable';
 import { Droppable as DroppableCore, DroppableDefaultSettings } from 'dragdoll/droppable';
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { isServer } from 'solid-js/web';
+import { createElementRef } from '../utils/create-element-ref.js';
 import type { MaybeAccessor } from '../utils/maybe-accessor.js';
 import { resolveMaybeAccessor } from '../utils/maybe-accessor.js';
 import { useDndObserverContext } from './use-dnd-observer-context.js';
@@ -120,5 +121,5 @@ export function useDroppable(settingsInput?: MaybeAccessor<UseDroppableSettings 
 
   onCleanup(destroyDroppable);
 
-  return [droppable, setRef] as const;
+  return [droppable, createElementRef(setRef)] as const;
 }

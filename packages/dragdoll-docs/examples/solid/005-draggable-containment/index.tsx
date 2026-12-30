@@ -1,5 +1,5 @@
 /** @jsxImportSource solid-js */
-import { createContainmentModifier } from 'dragdoll';
+import { createContainmentModifier, startOffsetModifier } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
@@ -8,7 +8,7 @@ import {
 } from 'dragdoll-solid';
 import { render } from 'solid-js/web';
 
-function DraggableCard() {
+function App() {
   let element: HTMLDivElement | null = null;
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
@@ -16,14 +16,13 @@ function DraggableCard() {
   const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
     positionModifiers: [
-      createContainmentModifier(() => {
-        return {
-          x: 0,
-          y: 0,
-          width: window.innerWidth,
-          height: window.innerHeight,
-        };
-      }),
+      startOffsetModifier,
+      createContainmentModifier(() => ({
+        x: 0,
+        y: 0,
+        width: window.innerWidth,
+        height: window.innerHeight,
+      })),
     ],
   });
 
@@ -44,13 +43,4 @@ function DraggableCard() {
   );
 }
 
-function App() {
-  return <DraggableCard />;
-}
-
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Failed to find the root element');
-}
-
-render(() => <App />, root);
+render(() => <App />, document.getElementById('root')!);

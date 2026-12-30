@@ -234,10 +234,10 @@ Returns an accessor to the [`DndObserver`](/dnd-observer) instance, or `null` if
 ### UseDndObserverSettings
 
 ```ts
-// Import
 import type { UseDndObserverSettings } from 'dragdoll-solid';
+```
 
-// Interface
+```ts
 interface UseDndObserverSettings<T extends CollisionData = CollisionData> {
   collisionDetector?: DndObserverOptions<T>['collisionDetector'];
   onStart?: DndObserverEventCallbacks<T>['start'];

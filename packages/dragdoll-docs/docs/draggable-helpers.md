@@ -25,6 +25,8 @@ For **any** pointer gesture (touch long-press, mouse/pen threshold or immediate)
 
 This predicate pairs with [`startOffsetModifier`](/draggable-start-offset-modifier), which is **on by default**, so the dragged element stays glued to the pointer even when the drag starts after a movement threshold or long press.
 
+Moving a different finger by itself does not cancel a pending long press or cause DragDoll to prevent that finger's movement. The browser can still cancel a gesture to handle native scrolling or zooming.
+
 > [!DANGER]
 > The touch long-press behavior is experimental. Preventing native scroll on touch devices _after_ the touchstart event is finicky and doesn't always work reliably, especially within iframes. Consider it a best effort — use with caution and test thoroughly.
 
@@ -61,7 +63,8 @@ function createDefaultStartPredicate<
   S extends Sensor | PointerSensor = Sensor | PointerSensor,
 >(options?: {
   touchStartDelay?: number;
-  distanceThreshold?: number | ((data: StartPredicateData<S>) => number);
+  distanceThreshold?:
+    number | ((data: Parameters<Draggable<S>['settings']['startPredicate']>[0]) => number);
 }): Draggable<S>['settings']['startPredicate'];
 ```
 

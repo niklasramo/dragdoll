@@ -1,6 +1,7 @@
 import { Draggable } from 'dragdoll/draggable';
 import { KeyboardSensor } from 'dragdoll/sensors/keyboard';
 import { createTestElement } from '../../utils/create-test-element.js';
+import { getUserSelect } from '../../utils/default-page-styles.js';
 import { defaultSetup } from '../../utils/default-setup.js';
 import { expectWithContext } from '../../utils/expect-with-context.js';
 import { focusElement } from '../../utils/focus-element.js';
@@ -38,17 +39,12 @@ export default () => {
       // The pre-existing selection is preserved (not cleared)...
       expectWithContext(getSelectionRangeCount(), 'selection preserved during drag').toBe(1);
       // ...and new selection is suppressed document-wide.
-      expectWithContext(getComputedStyle(el).userSelect, 'user-select none during drag').toBe(
-        'none',
-      );
+      expectWithContext(getUserSelect(el), 'user-select none during drag').toBe('none');
 
       // End the drag → suppression lifts.
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       await waitNextFrame();
-      expectWithContext(
-        getComputedStyle(el).userSelect,
-        'user-select restored after drag',
-      ).not.toBe('none');
+      expectWithContext(getUserSelect(el), 'user-select restored after drag').not.toBe('none');
 
       draggable.destroy();
       keyboardSensor.destroy();
@@ -76,7 +72,7 @@ export default () => {
         'selection persists when preventTextSelection false',
       ).toBe(1);
       expectWithContext(
-        getComputedStyle(el).userSelect,
+        getUserSelect(el),
         'user-select not forced when preventTextSelection false',
       ).not.toBe('none');
 

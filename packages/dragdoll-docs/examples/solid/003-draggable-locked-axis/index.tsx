@@ -1,4 +1,5 @@
 /** @jsxImportSource solid-js */
+import { startOffsetModifier } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
@@ -18,6 +19,7 @@ function DraggableCard(props: { axis: 'x' | 'y'; nextZIndex: () => number }) {
   const draggableSettings: UseDraggableSettings = {
     elements: () => (element ? [element] : []),
     positionModifiers: [
+      startOffsetModifier,
       (change) => {
         if (props.axis === 'x') change.y = 0;
         else change.x = 0;
@@ -71,9 +73,4 @@ function App() {
   );
 }
 
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Failed to find the root element');
-}
-
-render(() => <App />, root);
+render(() => <App />, document.getElementById('root')!);

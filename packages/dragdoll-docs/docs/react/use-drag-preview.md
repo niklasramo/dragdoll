@@ -5,6 +5,8 @@ A React hook that tracks the active drag preview state for a specific [`Draggabl
 > [!NOTE]
 > This hook is used internally by the [`<DragPreview>`](/react/drag-preview) component. It is exposed for advanced custom portal implementations where you need direct access to the proxy elements and exit animation state.
 
+The hook subscribes only to the selected draggable. It returns a stable snapshot until that preview changes. Passing `null` releases the subscription.
+
 ## Usage
 
 ```tsx
@@ -46,10 +48,10 @@ Returns a `DragPreviewState` object when the provided draggable has an active dr
 ### DragPreviewState
 
 ```ts
-// Import
 import type { DragPreviewState } from 'dragdoll-react';
+```
 
-// Interface
+```ts
 interface DragPreviewState {
   draggable: AnyDraggable;
   sources: readonly (HTMLElement | SVGSVGElement)[];

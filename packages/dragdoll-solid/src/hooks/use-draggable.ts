@@ -217,11 +217,8 @@ export function useDraggable<
     });
   };
 
-  // Handle sensors change. When the draggable already exists we
-  // assign directly to `draggable.sensors` instead of destroying
-  // and recreating the instance. The core's setter diffs the
-  // arrays and only (un)binds the sensors that actually changed,
-  // which preserves any in-progress drag state.
+  // Keep the instance while at least one sensor is available.
+  // Removing the active sensor stops its drag in the core setter.
   createEffect(() => {
     const resolvedSensors = getResolvedSensors();
 

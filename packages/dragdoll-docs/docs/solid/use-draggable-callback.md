@@ -100,20 +100,20 @@ This hook does not return a value.
 ### MaybeAccessor
 
 ```ts
-// Import
 import type { MaybeAccessor } from 'dragdoll-solid';
+```
 
-// Type
+```ts
 type MaybeAccessor<T> = T | Accessor<T>;
 ```
 
 ### DraggableEventCallback
 
 ```ts
-// Import
 import type { DraggableEventCallback } from 'dragdoll';
+```
 
-// Type — see Draggable events for the full callback signatures.
+```ts
 type DraggableEventCallback<
   S extends Sensor = Sensor,
   K extends keyof DraggableEventCallbacks<S> = keyof DraggableEventCallbacks<S>,
@@ -125,4 +125,3 @@ type DraggableEventCallback<
 - The hook automatically unsubscribes when the component unmounts or when dependencies change.
 - The `callback` parameter accepts a `MaybeAccessor`, so you can pass either a plain function or an accessor that returns a function. This lets you derive handlers from signals or stores.
 - If the resolved `draggable` is `null`, the callback is ignored until the instance exists.
-- Settings can be passed as plain objects or accessor functions — no memoization is needed.

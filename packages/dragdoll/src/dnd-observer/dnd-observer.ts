@@ -396,7 +396,7 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     this.detectCollisions();
   };
 
-  // Returns true if the final cleanup was queued to a microtask.
+  // Emit the final collisions and end event before releasing the drag synchronously.
   protected _stopDrag(draggable: AnyDraggable, canceled = false) {
     // Make sure the draggable is being dragged.
     const drag = this._drags.get(draggable);
@@ -415,8 +415,7 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     // Mark the drag as ended.
     drag.isEnded = true;
 
-    // Do a final collision detection pass before emitting the drop event to
-    // ensure we have the most up to date collisions data.
+    // The end event includes the final collisions, even on cancellation.
     this._computeCollisions(draggable, true);
     this._emitCollisions(draggable, true);
 
@@ -437,7 +436,7 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     // Remove the drag data.
     this._drags.delete(draggable);
 
-    // Free up the collision data pool from the collision detector.
+    // Return this drag’s collision arena to the detector’s pool.
     this._collisionDetector['_removeCollisionDataArena'](draggable);
 
     // Clear the queued detect collisions callbacks.
@@ -473,12 +472,8 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     // Get the targets of the draggable and set them as the collision targets.
     cd.targets = this._getTargets(draggable);
 
-    // NB: Running collision detection will mutate the collision data of the
-    // current collisions of the draggable (since we use object pool objects
-    // directly for memory efficiency), so if we need to compare the current
-    // and next collisions we need to cache the current collisions before
-    // running the detection. But, we don't need to do that now, we just care
-    // about the previous colliding droppables so this is fine.
+    // The detector reuses collision records. Compare contacts by droppable
+    // identity in _emitCollisions instead of retaining the previous records.
     this._collisionDetector.detectCollisions(draggable, cd.targets, cd.collisions);
 
     // Mark collision detection as computed.
@@ -882,7 +877,7 @@ export class DndObserver<T extends CollisionData = CollisionData> {
       droppable.off(DroppableEventType.Destroy, this._listenerId);
     });
 
-    // Cancel all active drags.
+    // End observation of each active drag. The draggables can keep moving.
     const activeDraggables = this._drags.keys();
     for (const draggable of activeDraggables) {
       this._stopDrag(draggable, true);

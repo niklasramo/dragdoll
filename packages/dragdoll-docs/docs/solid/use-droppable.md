@@ -54,7 +54,7 @@ Changing the element or `id` creates a new droppable. Changes to `accept`, `data
 type id = DroppableId;
 ```
 
-The `id` is a unique identifier for the droppable that is assigned as the droppable's [`id`](/droppable#id-1) property. It can only be provided once via the constructor options and _should not_ be changed after instantiation.
+The `id` is a unique identifier for the droppable that is assigned as the droppable's [`id`](/droppable#id-1) property.
 
 > [!IMPORTANT]
 > The `Droppable` instance will be _automatically recreated_ when the `id` setting is explicitly provided and changed.
@@ -155,10 +155,10 @@ Returns a read-only array with two elements:
 ### UseDroppableSettings
 
 ```ts
-// Import
 import type { UseDroppableSettings } from 'dragdoll-solid';
+```
 
-// Interface
+```ts
 interface UseDroppableSettings extends DroppableOptions {
   element?: HTMLElement | SVGSVGElement | null;
   dndObserver?: DndObserver<any> | null;

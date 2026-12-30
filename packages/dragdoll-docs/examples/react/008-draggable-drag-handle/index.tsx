@@ -2,38 +2,24 @@ import { PointerSensor } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { memo, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { StrictMode, useCallback, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const DraggableCardMemo = memo(function DraggableCard() {
+function App() {
   const elementRef = useRef<HTMLDivElement>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
-  const [sensorType, setSensorType] = useState<'pointer' | 'keyboard' | null>(null);
 
-  const draggableSettings: UseDraggableSettings = useMemo(
-    () => ({
-      elements: () => (elementRef.current ? [elementRef.current] : []),
-      // The handle is a dedicated grip (touch-action: none in CSS), so there's
-      // no native scroll to disambiguate from — start the drag immediately
-      // instead of using the default touch long-press.
-      startPredicate: () => true,
-      onStart: (drag) => {
-        setSensorType(drag.sensor instanceof PointerSensor ? 'pointer' : 'keyboard');
-      },
-      onEnd: () => {
-        setSensorType(null);
-      },
-    }),
-    [],
-  );
-
-  const draggable = useDraggable([pointerSensor, keyboardSensor], draggableSettings);
+  const draggable = useDraggable([pointerSensor, keyboardSensor], {
+    elements: () => (elementRef.current ? [elementRef.current] : []),
+    // The handle has touch-action: none, so dragging can start immediately.
+    startPredicate: () => true,
+  });
   const drag = useDraggableDrag(draggable);
+  const input = drag?.sensor instanceof PointerSensor ? 'pointer' : 'keyboard';
 
   const setElementRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -46,7 +32,7 @@ const DraggableCardMemo = memo(function DraggableCard() {
   return (
     <div
       ref={setElementRef}
-      className={`card draggable ${drag ? 'dragging' : ''} ${drag && sensorType ? `${sensorType}-dragging` : ''}`}
+      className={drag ? `card draggable dragging ${input}-dragging` : 'card draggable'}
       tabIndex={0}
     >
       <div ref={setPointerSensorRef} className="handle">
@@ -56,19 +42,9 @@ const DraggableCardMemo = memo(function DraggableCard() {
       </div>
     </div>
   );
-});
-
-function App() {
-  return <DraggableCardMemo />;
 }
 
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error('Failed to find the root element');
-}
-
-const root = createRoot(rootElement);
-root.render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,

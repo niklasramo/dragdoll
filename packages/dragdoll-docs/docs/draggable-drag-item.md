@@ -7,8 +7,8 @@ DraggableDragItem class instance holds all the information about a drag item. Al
 ## Class
 
 ```ts
-export class DraggableDragItem<S extends Sensor = Sensor> {
-  constructor(element: HTMLElement | SVGSVGElement, draggable: Draggable<S>) {}
+declare class DraggableDragItem<S extends Sensor = Sensor> {
+  constructor(element: HTMLElement | SVGSVGElement, draggable: Draggable<S>);
 }
 ```
 

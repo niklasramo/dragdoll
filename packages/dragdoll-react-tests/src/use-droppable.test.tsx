@@ -188,6 +188,23 @@ describe('useDroppable', () => {
   });
 
   describe('settings side effects', () => {
+    it('measures once and skips redundant observer invalidation on mount', async () => {
+      const observer = new DndObserver();
+      cleanups.push(() => observer.destroy());
+      const clear = vi.spyOn(observer, 'clearTargets');
+      const detect = vi.spyOn(observer, 'detectCollisions');
+      const bounds = vi.spyOn(testEl, 'getBoundingClientRect');
+      const accept = new Set(['cards']);
+      const { result, rerender } = await renderHook(() =>
+        useDroppable({ element: testEl, dndObserver: observer, accept }),
+      );
+      await rerender();
+      expect(result.current[0]?.accept).toBe(accept);
+      expect(bounds).toHaveBeenCalledTimes(1);
+      expect(clear).not.toHaveBeenCalled();
+      expect(detect).not.toHaveBeenCalled();
+    });
+
     it('should call clearTargets when accept changes', async () => {
       const observer = new DndObserver();
       cleanups.push(() => observer.destroy());

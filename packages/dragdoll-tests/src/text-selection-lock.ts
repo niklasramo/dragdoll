@@ -1,5 +1,6 @@
 import { lockTextSelection, resetTextSelectionLock } from 'dragdoll';
 import { createTestElement } from './utils/create-test-element.js';
+import { getUserSelect } from './utils/default-page-styles.js';
 import { expectWithContext } from './utils/expect-with-context.js';
 
 const LOCK_CLASS = 'dragdoll-no-select';
@@ -27,16 +28,11 @@ export default () => {
 
       const release = lockTextSelection();
       expectWithContext(hasLockClass(), 'lock class added on lock').toBe(true);
-      expectWithContext(getComputedStyle(el).userSelect, 'user-select none while locked').toBe(
-        'none',
-      );
+      expectWithContext(getUserSelect(el), 'user-select none while locked').toBe('none');
 
       release();
       expectWithContext(hasLockClass(), 'lock class removed on release').toBe(false);
-      expectWithContext(
-        getComputedStyle(el).userSelect,
-        'user-select restored on release',
-      ).not.toBe('none');
+      expectWithContext(getUserSelect(el), 'user-select restored on release').not.toBe('none');
 
       el.remove();
     });

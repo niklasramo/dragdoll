@@ -1,13 +1,22 @@
-import { createContainmentModifier, Draggable, PointerSensor } from 'dragdoll';
+import {
+  createContainmentModifier,
+  Draggable,
+  KeyboardSensor,
+  PointerSensor,
+  startOffsetModifier,
+} from 'dragdoll';
 
 const GRID = 40;
 
 const element = document.querySelector('.draggable') as HTMLElement;
 const pointerSensor = new PointerSensor(element);
 
-new Draggable([pointerSensor], {
+const keyboardSensor = new KeyboardSensor(element, { moveDistance: { x: GRID, y: GRID } });
+
+new Draggable([pointerSensor, keyboardSensor], {
   elements: () => [element],
   positionModifiers: [
+    startOffsetModifier,
     createContainmentModifier(
       () => ({
         x: 0,

@@ -8,6 +8,19 @@ import { expectWithContext } from '../utils/expect-with-context.js';
 import { waitNextFrame } from '../utils/wait-next-frame.js';
 
 class TestAutoScroll extends AutoScroll {
+  get cachedActions() {
+    return this._actionPool;
+  }
+
+  get cachedRequests() {
+    return this._requestPool;
+  }
+
+  step(time: number) {
+    this._frameRead(time);
+    this._frameWrite();
+  }
+
   getInternalState() {
     return {
       actionCount: this._actions.length,
@@ -71,6 +84,97 @@ async function waitForScroll(predicate: () => boolean) {
 
 export default () => {
   describe('AutoScroll', () => {
+    it.each(['element', 'window'])('scrolls an RTL %s in physical directions', (kind) => {
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'width:200px;height:120px;border:0';
+      document.body.append(frame);
+      const doc = frame.contentDocument!;
+      doc.documentElement.dir = 'rtl';
+      doc.body.style.margin = '0';
+      const box = createScrollElement();
+      doc.body.append(box);
+      if (kind === 'window') box.style.cssText = 'width:2000px;height:20px';
+      const element = kind === 'window' ? frame.contentWindow! : box;
+      const root = kind === 'window' ? doc.scrollingElement! : box;
+      const width = kind === 'window' ? frame.contentWindow!.innerWidth : box.clientWidth;
+      const max = root.scrollWidth - root.clientWidth;
+      const scroll = new TestAutoScroll({ overlapCheckInterval: 0 });
+      let time = 0;
+      function move(x: number) {
+        const entry = createAutoScrollItem([{ element, axis: 'x' }]);
+        entry.item.clientRect.x = x < 0 ? 8 : width - 18;
+        entry.item.clientRect.y = 5;
+        scroll.addItem(entry.item);
+        entry.position.x = x;
+        for (let i = 0; i < 4; i++) scroll.step((time += 10));
+        scroll.removeItem(entry.item);
+        return entry.startDirections;
+      }
+      try {
+        expect(max).toBeGreaterThan(200);
+        expect(move(1)).toEqual([]);
+        const scroller = kind === 'window' ? doc.documentElement : box;
+        scroller.style.scrollBehavior = 'smooth';
+        expect(move(-1)).toEqual(['left']);
+        expect(root.scrollLeft).toBe(-20);
+        scroller.style.scrollBehavior = 'auto';
+        root.scrollLeft = -120;
+        expect(move(1)).toEqual(['right']);
+        expect(root.scrollLeft).toBe(-100);
+        root.scrollLeft = -max;
+        expect(move(-1)).toEqual([]);
+        expect(move(1)).toEqual(['right']);
+        expect(root.scrollLeft).toBe(-max + 20);
+        if (kind === 'element') {
+          Object.defineProperty(root, 'scrollLeft', { get: () => -max + 0.5 });
+          expect(move(-1)).toEqual([]);
+          expect(move(1)).toEqual(['right']);
+        }
+      } finally {
+        scroll.destroy();
+        frame.remove();
+      }
+    });
+
+    it('reuses actions up to the cap and stops every request above both caps', () => {
+      const elements = Array.from({ length: 101 }, () => createScrollElement());
+      const entries = elements.map((element) => createAutoScrollItem([{ element, threshold: 40 }]));
+      const scroll = new TestAutoScroll({ overlapCheckInterval: 0 });
+      function start(index: number) {
+        const { item, position } = entries[index];
+        scroll.addItem(item);
+        position.x = position.y = 1;
+      }
+
+      try {
+        for (let i = 0; i < 20; i++) start(i);
+        scroll.step(10);
+        scroll.step(20);
+        scroll.step(30);
+        const warmed = new Set(scroll.cachedActions);
+        expect(warmed.size).toBe(20);
+        for (let time = 40; time <= 100; time += 10) scroll.step(time);
+        expect(scroll.cachedActions.every((action) => warmed.has(action))).toBe(true);
+
+        for (let i = 20; i < entries.length; i++) start(i);
+        scroll.step(110);
+        scroll.step(120);
+        expect(scroll.cachedActions).toHaveLength(20);
+        for (const { item, stopDirections } of entries) {
+          expect(scroll.isItemScrolling(item)).toBe(true);
+          scroll.removeItem(item);
+          expect(stopDirections).toEqual(['right', 'down']);
+        }
+        expect(scroll.cachedRequests).toHaveLength(200);
+        scroll.destroy();
+        expect(scroll.cachedActions).toHaveLength(0);
+        expect(scroll.cachedRequests).toHaveLength(0);
+      } finally {
+        scroll.destroy();
+        elements.forEach((element) => element.remove());
+      }
+    });
+
     it('should scroll five active items independently and destroy all state', async () => {
       const elements = Array.from({ length: 5 }, () => createScrollElement());
       const entries = elements.map((element) =>

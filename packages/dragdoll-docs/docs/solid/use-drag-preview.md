@@ -52,10 +52,10 @@ The [`Draggable`](/draggable) instance to track. Pass the accessor returned by [
 ### DragPreviewState
 
 ```ts
-// Import
 import type { DragPreviewState } from 'dragdoll-solid';
+```
 
-// Interface
+```ts
 interface DragPreviewState {
   draggable: AnyDraggable;
   sources: readonly (HTMLElement | SVGSVGElement)[];
@@ -87,4 +87,4 @@ A callback to signal that exit animation is complete. Call this when your exit a
 
 ## How It Works
 
-Internally, the hook bridges the external drag preview store into Solid's reactivity system using `createSignal` and `createEffect`. It subscribes to the shared `dragPreviewStore`, and whenever the store updates, it pushes a new snapshot into a Solid signal. A `createMemo` then derives the `DragPreviewState` for the specific draggable, so your component only re-renders when the relevant state changes.
+The hook subscribes to the selected draggable and stores its preview in a signal. Changing the draggable switches subscriptions immediately. Other draggables’ preview updates leave the signal unchanged. Setting the input to `null` or disposing the hook releases the subscription.

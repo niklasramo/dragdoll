@@ -86,25 +86,24 @@ Destroy the sensor. Disposes all allocated memory and removes all bound event li
 
 ### \_events_type
 
-To make TypeScript happy, you need to declare `_events_type` field in your sensor class as a [type-only field declaration](https://www.typescriptlang.org/handbook/2/classes.html#type-only-field-declarations). This allows, for example, the [`Draggable`](/draggable) class to infer the correct event types for your sensor.
+When implementing `Sensor` directly, declare `_events_type` as a [type-only field declaration](https://www.typescriptlang.org/handbook/2/classes.html#type-only-field-declarations). This allows, for example, the [`Draggable`](/draggable) class to infer the correct event types for your sensor.
 
 The field is not actually outputted to the JavaScript code, so it doesn't affect the runtime behavior of your sensor. However, when used within a TypeScript project, it will _look_ like a normal field when your sensor instance is accessed, so keep in mind that it's only a type declaration.
 
-If you don't use TypeScript, you can ignore this field completely.
+`BaseSensor` already declares this field. Subclasses inherit it, so in most cases you can omit the declaration shown below. JavaScript users can ignore it.
 
 ```ts
-import { Sensor, SensorEvents } from 'dragdoll/sensors';
+import { BaseSensor, type BaseSensorEvents } from 'dragdoll';
 
-class CustomSensor<E extends SensorEvents = SensorEvents> implements Sensor<E> {
+class CustomSensor<E extends BaseSensorEvents = BaseSensorEvents> extends BaseSensor<E> {
   declare _events_type: E;
-  // ...
 }
 ```
 
 ## Events
 
 > [!NOTE]
-> To minimize memory allocations, event data objects are pooled and mutated between events. Treat them as read-only and do not store them for later use. If you need to persist the data, extract the specific values you need or clone the object.
+> Sensors can reuse event objects and update them in place. Treat each event as read-only and copy any values you need after the callback returns.
 
 ### start
 
@@ -143,10 +142,10 @@ Here's a list of additional exports that are available in the `dragdoll/sensors`
 ### SensorEventType
 
 ```ts
-// Import
 import { SensorEventType } from 'dragdoll/sensors';
+```
 
-// Enum (object literal)
+```ts
 const SensorEventType = {
   Start: 'start',
   Move: 'move',
@@ -161,10 +160,10 @@ const SensorEventType = {
 ### SensorStartEvent
 
 ```ts
-// Import
 import type { SensorStartEvent } from 'dragdoll/sensors';
+```
 
-// Interface
+```ts
 interface SensorStartEvent {
   type: 'start';
   x: number;
@@ -175,10 +174,10 @@ interface SensorStartEvent {
 ### SensorMoveEvent
 
 ```ts
-// Import
 import type { SensorMoveEvent } from 'dragdoll/sensors';
+```
 
-// Interface
+```ts
 interface SensorMoveEvent {
   type: 'move';
   x: number;
@@ -189,10 +188,10 @@ interface SensorMoveEvent {
 ### SensorCancelEvent
 
 ```ts
-// Import
 import type { SensorCancelEvent } from 'dragdoll/sensors';
+```
 
-// Interface
+```ts
 interface SensorCancelEvent {
   type: 'cancel';
   x: number;
@@ -203,10 +202,10 @@ interface SensorCancelEvent {
 ### SensorEndEvent
 
 ```ts
-// Import
 import type { SensorEndEvent } from 'dragdoll/sensors';
+```
 
-// Interface
+```ts
 interface SensorEndEvent {
   type: 'end';
   x: number;
@@ -217,10 +216,10 @@ interface SensorEndEvent {
 ### SensorDestroyEvent
 
 ```ts
-// Import
 import type { SensorDestroyEvent } from 'dragdoll/sensors';
+```
 
-// Interface
+```ts
 interface SensorDestroyEvent {
   type: 'destroy';
 }
@@ -229,10 +228,10 @@ interface SensorDestroyEvent {
 ### SensorEvents
 
 ```ts
-// Import
 import type { SensorEvents } from 'dragdoll/sensors';
+```
 
-// Interface
+```ts
 interface SensorEvents {
   start: SensorStartEvent;
   move: SensorMoveEvent;
@@ -245,20 +244,20 @@ interface SensorEvents {
 ### SensorEventType
 
 ```ts
-// Import
 import type { SensorEventType } from 'dragdoll/sensors';
+```
 
-// Type
+```ts
 type SensorEventType = 'start' | 'move' | 'cancel' | 'end' | 'destroy';
 ```
 
 ### SensorEventListenerId
 
 ```ts
-// Import
 import type { SensorEventListenerId } from 'dragdoll/sensors';
+```
 
-// Type
+```ts
 type SensorEventListenerId = null | string | number | symbol | bigint | Function | Object;
 ```
 

@@ -84,7 +84,7 @@ The event type to listen for. See `DndObserver` [events](/dnd-observer.html#even
 ### callback
 
 ```ts
-type callback = DndObserverEventCallback<T, K> | undefined;
+type callback = DndObserverEventCallbacks<T>[K] | undefined;
 ```
 
 The callback function to call when the event occurs. If `undefined`, no listener is attached.

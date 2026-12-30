@@ -15,30 +15,17 @@ cards.forEach((card) => {
   const keyboardSensor = new KeyboardMotionSensor(card);
   new Draggable([pointerSensor, keyboardSensor], {
     elements: () => {
-      // Clone the card element.
       const clone = card.cloneNode(true) as HTMLElement;
-
-      clone.style.pointerEvents = 'none';
-      clone.style.contain = 'layout';
+      clone.inert = true;
       clone.classList.add('dragging');
-
-      // We don't have to do any position alignment if the element is already
-      // positioned absolutely or fixed, the clone should be guaranteed to be
-      // visually aligned with the original.
-      const clonePos = getComputedStyle(clone).position;
-      if (clonePos === 'absolute' || clonePos === 'fixed') {
-        card.parentElement!.appendChild(clone);
-        return [clone];
-      }
-
-      // Set the position of the clone to absolute, and position it at the top
-      // left of the parent element.
-      clone.style.position = 'absolute';
-      clone.style.left = `0px`;
-      clone.style.top = `0px`;
-      clone.style.margin = '0';
-
-      // Append the clone to the parent element.
+      Object.assign(clone.style, {
+        position: 'absolute',
+        left: '0',
+        top: '0',
+        margin: '0',
+        pointerEvents: 'none',
+        contain: 'layout',
+      });
       card.parentElement!.appendChild(clone);
 
       // Compute the offset between the original element and the drag preview.

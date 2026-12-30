@@ -7,7 +7,7 @@ Contains a draggable element's movement within a rectangle. Optionally snaps to 
 ## Example
 
 ```ts
-import { Draggable } from 'dragdoll/draggable';
+import { Draggable, startOffsetModifier } from 'dragdoll';
 import { PointerSensor } from 'dragdoll/sensors/pointer';
 import { KeyboardSensor } from 'dragdoll/sensors/keyboard';
 import { createContainmentModifier } from 'dragdoll/draggable/modifiers/containment';
@@ -18,6 +18,7 @@ const keyboardSensor = new KeyboardSensor(element);
 const draggable = new Draggable([pointerSensor, keyboardSensor], {
   elements: () => [element],
   positionModifiers: [
+    startOffsetModifier,
     createContainmentModifier(() => {
       // Contain within window's bounds.
       return {
@@ -38,7 +39,7 @@ When `snapX` and/or `snapY` are provided, the modifier combines snapping and con
 This is the recommended way to combine snapping with containment. You do **not** need to chain a separate [`createSnapModifier`](/draggable-snap-modifier) before the containment modifier — just provide the snap values directly.
 
 ```ts
-import { Draggable } from 'dragdoll/draggable';
+import { Draggable, startOffsetModifier } from 'dragdoll';
 import { PointerSensor } from 'dragdoll/sensors/pointer';
 import { createContainmentModifier } from 'dragdoll/draggable/modifiers/containment';
 
@@ -49,6 +50,7 @@ const pointerSensor = new PointerSensor(element);
 const draggable = new Draggable([pointerSensor], {
   elements: () => [element],
   positionModifiers: [
+    startOffsetModifier,
     createContainmentModifier(
       () => ({
         x: 0,
@@ -91,7 +93,7 @@ function createContainmentModifier<S extends Sensor>(
    - Required.
 
 2. **options**
-   - An optional configuration object.
+   - An optional `ContainmentModifierOptions<S>` object.
 
    - **options.trackSensorDrift**
      - A boolean or a callback that returns a boolean, which determines if the modifier should track and offset the drift between the sensor position and dragged element's position when the element collides with a container edge. You probably want to have this be `true` for any pointer-like sensors where the user can visually see the grab point and `false` for others, e.g. [`KeyboardSensor`](/keyboard-sensor). Only applies when `snapX`/`snapY` are not set for the respective axis, since snapping inherently handles sensor drift via its threshold mechanism.

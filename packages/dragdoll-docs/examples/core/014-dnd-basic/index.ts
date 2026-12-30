@@ -1,5 +1,5 @@
 import {
-  createDefaultStartPredicate,
+  type AnyDraggable,
   DndObserver,
   DndObserverEventType,
   Draggable,
@@ -10,22 +10,16 @@ import {
 
 let zIndex = 0;
 
-// Shared, stateless default start predicate. Composing it (instead of starting
-// immediately) gives touch devices the long-press behavior, which keeps native
-// scrolling working and stops the browser from cancelling the drag when it would
-// otherwise claim the gesture as a scroll.
-const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
-
 // Initialize dnd observer and get elements
 const dndObserver = new DndObserver();
-const draggableElements = [...document.querySelectorAll('.draggable')] as HTMLElement[];
-const droppableElements = [...document.querySelectorAll('.droppable')] as HTMLElement[];
+const draggableElements = document.querySelectorAll<HTMLElement>('.draggable');
+const droppableElements = document.querySelectorAll<HTMLElement>('.droppable');
 
 // Create droppables
 droppableElements.forEach((element) => {
   const droppable = new Droppable(element);
-  droppable.data.overIds = new Set<number>();
-  droppable.data.droppedIds = new Set<number>();
+  droppable.data.over = new Set<AnyDraggable>();
+  droppable.data.dropped = new Set<AnyDraggable>();
   dndObserver.addDroppables([droppable]);
 });
 
@@ -33,8 +27,8 @@ droppableElements.forEach((element) => {
 draggableElements.forEach((element) => {
   const draggable = new Draggable([new PointerSensor(element), new KeyboardMotionSensor(element)], {
     elements: () => [element],
-    startPredicate: (data) =>
-      element.classList.contains('dragging') ? false : defaultPredicate(data),
+    // Each card has its own sensor and can move independently of the others.
+    startPredicate: () => true,
     onStart: () => {
       element.classList.add('dragging');
       element.style.zIndex = `${++zIndex}`;
@@ -46,68 +40,35 @@ draggableElements.forEach((element) => {
   dndObserver.addDraggables([draggable]);
 });
 
-// DnD logic
+// One card can highlight only its closest zone. Several cards can share a zone.
+const highlighted = new WeakMap<AnyDraggable, Droppable>();
 
-// On drag start loop through all target droppables and remove the draggable id
-// from the dropped ids set. If the dropped ids set is empty, remove the
-// "draggable-dropped" class from the droppable element.
-dndObserver.on(DndObserverEventType.Start, (data) => {
-  const { draggable, targets } = data;
-  targets.forEach((droppable) => {
-    droppable.data.droppedIds.delete(draggable.id);
-    if (droppable.data.droppedIds.size === 0) {
-      droppable.element?.classList.remove('draggable-dropped');
-    }
-  });
-});
+function highlight(card: AnyDraggable, zone?: Droppable, state: 'over' | 'dropped' = 'over') {
+  const previous = highlighted.get(card);
+  if (previous === zone && state === 'over') return;
 
-// On each collision change, keep track of the overIds set for each droppable
-// and update the "draggable-over" class based on the over ids set.
-dndObserver.on(DndObserverEventType.Collide, (data) => {
-  const { draggable, contacts, removedContacts } = data;
-
-  // Remove the draggable id from the droppables that stopped colliding and
-  // remove the "draggable-over" class from the droppable element if there are
-  // no more draggable ids in the over ids set.
-  removedContacts.forEach((target) => {
-    target.data.overIds.delete(draggable.id);
-    if (target.data.overIds.size === 0) {
-      target.element?.classList.remove('draggable-over');
-    }
-  });
-
-  // Add the draggable to the first colliding droppable (best match), and remove
-  // the draggable from the other colliding droppables. Update the
-  // "draggable-over" class based on the over ids set.
-  let i = 0;
-  for (const droppable of contacts) {
-    if (i === 0) {
-      droppable.data.overIds.add(draggable.id);
-      droppable.element?.classList.add('draggable-over');
-    } else {
-      droppable.data.overIds.delete(draggable.id);
-      if (droppable.data.overIds.size === 0) {
-        droppable.element?.classList.remove('draggable-over');
+  if (previous) {
+    for (const name of ['over', 'dropped']) {
+      const cards = previous.data[name];
+      if (cards.delete(card) && cards.size === 0) {
+        previous.element?.classList.remove(`draggable-${name}`);
       }
     }
-    ++i;
+    highlighted.delete(card);
   }
+  if (zone) {
+    highlighted.set(card, zone);
+    zone.data[state].add(card);
+    zone.element?.classList.add(`draggable-${state}`);
+  }
+}
+
+dndObserver.on(DndObserverEventType.Start, ({ draggable }) => highlight(draggable));
+
+dndObserver.on(DndObserverEventType.Collide, ({ draggable, contacts }) => {
+  highlight(draggable, contacts.values().next().value);
 });
 
-dndObserver.on(DndObserverEventType.End, (data) => {
-  const { draggable, contacts } = data;
-
-  // For the first colliding droppable (best match), add the draggable id to the
-  // dropped ids set, add the "draggable-dropped" class to the droppable
-  // element, and remove the draggable id from the over ids set. If the over ids
-  // set is empty, remove the "draggable-over" class from the droppable element.
-  for (const droppable of contacts) {
-    droppable.data.droppedIds.add(draggable.id);
-    droppable.element?.classList.add('draggable-dropped');
-    droppable.data.overIds.delete(draggable.id);
-    if (droppable.data.overIds.size === 0) {
-      droppable.element?.classList.remove('draggable-over');
-    }
-    return;
-  }
+dndObserver.on(DndObserverEventType.End, ({ draggable, contacts, canceled }) => {
+  highlight(draggable, canceled ? undefined : contacts.values().next().value, 'dropped');
 });

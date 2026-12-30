@@ -21,6 +21,10 @@ What DragDoll _does_ provide are building blocks you can use to implement whatev
 - Accessible reordering / sorting logic
 - Any keyboard flow beyond visual pixel movement
 
+## Single-pointer alternatives
+
+People who can tap or click may still find dragging difficult. The sortable list examples for [vanilla JavaScript](/examples#sortable-list-accessible), [React](/react/examples#sortable-list-accessible) and [Solid](/solid/examples#sortable-list-accessible) put **Move up** and **Move down** buttons next to each link. A tap commits the same order as a drop, focuses the moved item and announces its position. The sensor listens on the link so using a button never starts a drag. These fixed-height lists measure row spacing with `offsetTop` so a new drag can start while a cancelled move animates back.
+
 ## Keyboard Interaction Patterns
 
 For pointer and touch users, drag and drop is always a visual interaction: picking an element up, moving it, and dropping it. For keyboard and assistive technology users, the equivalent interaction depends entirely on what you're building.

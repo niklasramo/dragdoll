@@ -1,8 +1,8 @@
-import { Draggable, KeyboardMotionSensor, PointerSensor } from 'dragdoll';
+import { Draggable, KeyboardMotionSensor, PointerSensor, startOffsetModifier } from 'dragdoll';
 
 let zIndex = 0;
 
-const draggableElements = [...document.querySelectorAll('.draggable')] as HTMLElement[];
+const draggableElements = document.querySelectorAll<HTMLElement>('.draggable');
 
 draggableElements.forEach((element) => {
   const axis = element.classList.contains('axis-x') ? 'x' : 'y';
@@ -11,6 +11,7 @@ draggableElements.forEach((element) => {
   new Draggable([pointerSensor, keyboardSensor], {
     elements: () => [element],
     positionModifiers: [
+      startOffsetModifier,
       (change) => {
         if (axis === 'x') change.y = 0;
         else change.x = 0;

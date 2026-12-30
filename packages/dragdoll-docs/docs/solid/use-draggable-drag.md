@@ -80,20 +80,17 @@ Access the value by calling the accessor: `drag()`.
 ### MaybeAccessor
 
 ```ts
-// Import
 import type { MaybeAccessor } from 'dragdoll-solid';
+```
 
-// Type
+```ts
 type MaybeAccessor<T> = T | Accessor<T>;
 ```
 
 ### DraggableDrag
 
 ```ts
-// Import
 import type { DraggableDrag } from 'dragdoll';
-
-// See the DraggableDrag documentation for the full interface.
 ```
 
 ## Notes

@@ -7,12 +7,12 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { memo, RefObject, StrictMode, useCallback, useMemo, useRef } from 'react';
+import { RefObject, StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
 let zIndex = 0;
 
-const DraggableCardMemo = memo(function DraggableCard({
+function DraggableCard({
   scrollContainerRef,
 }: {
   scrollContainerRef: RefObject<HTMLElement | null>;
@@ -83,7 +83,7 @@ const DraggableCardMemo = memo(function DraggableCard({
       </DragPreview>
     </>
   );
-});
+}
 
 function App() {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -92,7 +92,7 @@ function App() {
       <div ref={scrollContainerRef} className="transform-inner">
         <div className="scroll-content">
           {[0, 1, 2, 3, 4, 5].map((id) => (
-            <DraggableCardMemo key={id} scrollContainerRef={scrollContainerRef} />
+            <DraggableCard key={id} scrollContainerRef={scrollContainerRef} />
           ))}
         </div>
       </div>
@@ -100,13 +100,7 @@ function App() {
   );
 }
 
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error('Failed to find the root element');
-}
-
-const root = createRoot(rootElement);
-root.render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,

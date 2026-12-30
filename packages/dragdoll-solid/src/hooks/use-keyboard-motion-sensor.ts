@@ -9,6 +9,7 @@ import {
 import type { Accessor } from 'solid-js';
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { isServer } from 'solid-js/web';
+import { createElementRef } from '../utils/create-element-ref.js';
 import type { MaybeAccessor } from '../utils/maybe-accessor.js';
 import { resolveMaybeAccessor } from '../utils/maybe-accessor.js';
 import { resolveSensorSettings } from '../utils/resolve-sensor-settings.js';
@@ -78,5 +79,5 @@ export function useKeyboardMotionSensor<
 
   onCleanup(destroySensor);
 
-  return [sensor, setRef] as const;
+  return [sensor, createElementRef(setRef)] as const;
 }

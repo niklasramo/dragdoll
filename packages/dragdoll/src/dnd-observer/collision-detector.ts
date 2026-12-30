@@ -109,7 +109,7 @@ export class CollisionDetector<T extends CollisionData = CollisionData> {
   protected _onScrollOrResize() {}
 
   detectCollisions(draggable: AnyDraggable, targets: Map<DroppableId, Droppable>, collisions: T[]) {
-    // Reset the collisions array and colliding droppables set.
+    // Refill the caller’s array in place. The observer tracks contacts separately.
     collisions.length = 0;
 
     // If we don't have any targets, we can bail early.
@@ -117,7 +117,7 @@ export class CollisionDetector<T extends CollisionData = CollisionData> {
       return;
     }
 
-    // Get or create the collision data pool for the draggable.
+    // Each active draggable has its own arena.
     const cdArena = this._getCollisionDataArena(draggable);
 
     // Detect collisions between the draggable and all targets.
@@ -136,7 +136,7 @@ export class CollisionDetector<T extends CollisionData = CollisionData> {
       this._sortCollisions(draggable, collisions);
     }
 
-    // Reset collision data pool pointer.
+    // The next pass can reuse these records.
     cdArena.reset();
   }
 

@@ -1,17 +1,17 @@
-import { createSnapModifier } from 'dragdoll';
+import { createSnapModifier, startOffsetModifier } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
   useKeyboardSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { memo, StrictMode, useCallback, useMemo, useRef } from 'react';
+import { StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 40;
 
-const DraggableCardMemo = memo(function DraggableCard() {
+function App() {
   const elementRef = useRef<HTMLDivElement>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardSensor({
@@ -21,7 +21,7 @@ const DraggableCardMemo = memo(function DraggableCard() {
   const draggableSettings = useMemo(
     () => ({
       elements: () => (elementRef.current ? [elementRef.current] : []),
-      positionModifiers: [createSnapModifier(GRID_WIDTH, GRID_HEIGHT)],
+      positionModifiers: [startOffsetModifier, createSnapModifier(GRID_WIDTH, GRID_HEIGHT)],
     }),
     [],
   );
@@ -44,19 +44,9 @@ const DraggableCardMemo = memo(function DraggableCard() {
       </svg>
     </div>
   );
-});
-
-function App() {
-  return <DraggableCardMemo />;
 }
 
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error('Failed to find the root element');
-}
-
-const root = createRoot(rootElement);
-root.render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,

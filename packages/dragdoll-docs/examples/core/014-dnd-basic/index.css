@@ -21,6 +21,8 @@ body {
 }
 
 .card.draggable {
+  /* Reserve touches on the cards for dragging. The surrounding area still allows zoom. */
+  touch-action: none;
   position: relative;
   flex-grow: 0;
   flex-shrink: 0;

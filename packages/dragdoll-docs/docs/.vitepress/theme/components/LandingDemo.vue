@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
 const GRID = 4;
 const TOTAL = GRID * GRID;
@@ -9,7 +9,7 @@ const STEP = TILE + GAP;
 const EMPTY = TOTAL - 1;
 const GRID_SIZE = TILE * GRID + GAP * (GRID - 1);
 
-const containerRef = ref(null);
+const grid = ref(null);
 
 // Game phases: 'init' -> 'shuffling' -> 'playing' -> 'solved' -> 'reveal' -> (loop)
 const phase = ref('init');
@@ -17,7 +17,15 @@ const phase = ref('init');
 // board[position] = tileIndex. Tile 15 is the empty space.
 const board = reactive(Array.from({ length: TOTAL }, (_, i) => i));
 
-const emptyPos = computed(() => board.indexOf(EMPTY));
+// Invert the board once per move so rendering a tile is just a lookup.
+const positions = computed(() => {
+  const result = [];
+  board.forEach((tile, position) => {
+    result[tile] = position;
+  });
+  return result;
+});
+const emptyPos = computed(() => positions.value[EMPTY]);
 
 const tiles = Array.from({ length: TOTAL - 1 }, (_, i) => i);
 
@@ -26,10 +34,7 @@ const toCol = (pos) => pos % GRID;
 
 function isAdjacent(pos) {
   const ep = emptyPos.value;
-  return (
-    (toRow(pos) === toRow(ep) && Math.abs(toCol(pos) - toCol(ep)) === 1) ||
-    (toCol(pos) === toCol(ep) && Math.abs(toRow(pos) - toRow(ep)) === 1)
-  );
+  return Math.abs(toRow(pos) - toRow(ep)) + Math.abs(toCol(pos) - toCol(ep)) === 1;
 }
 
 function swapWithEmpty(pos) {
@@ -48,18 +53,6 @@ function getValidMoves(ep) {
   if (c > 0) moves.push(ep - 1);
   if (c < GRID - 1) moves.push(ep + 1);
   return moves;
-}
-
-function isSolved() {
-  for (let i = 0; i < TOTAL; i++) {
-    if (board[i] !== i) return false;
-  }
-  return true;
-}
-
-function tilePixelPos(tileIdx) {
-  const pos = board.indexOf(tileIdx);
-  return { x: toCol(pos) * STEP, y: toRow(pos) * STEP };
 }
 
 function delay(ms) {
@@ -82,6 +75,7 @@ async function shuffle() {
     lastEp = ep;
     swapWithEmpty(chosen);
     await delay(35);
+    if (!grid.value) return;
   }
   phase.value = 'playing';
 
@@ -102,20 +96,18 @@ async function reveal() {
   phase.value = 'init';
   resetBoard();
   await delay(600);
-
-  // Shuffle again.
-  shuffle();
+  if (grid.value) shuffle();
 }
 
 // Watch for solve during play.
 watch(
-  () => phase.value === 'playing' && isSolved(),
+  () => phase.value === 'playing' && board.every((tile, position) => tile === position),
   (solved) => {
     if (solved) reveal();
   },
 );
 
-// Konami code: up up down down left left right right.
+// Solve the puzzle with the arrow key sequence.
 const KONAMI = [
   'ArrowUp',
   'ArrowUp',
@@ -135,6 +127,7 @@ function onKonami(e) {
     if (konamiIdx === KONAMI.length) {
       konamiIdx = 0;
       if (phase.value === 'playing') {
+        sensor?.cancel();
         resetBoard();
       } else {
         // Queue it — will auto-solve once playing starts.
@@ -146,138 +139,75 @@ function onKonami(e) {
   }
 }
 
-// Cached drag state.
-let dragTilePos = -1;
-let dragEmptyPos = -1;
-let dragGridRect = { left: 0, top: 0 };
-
-let cleanupFns = [];
+// Only one tile can move into the empty cell at a time.
+let sensor;
+let draggable;
 
 onMounted(async () => {
+  const { Draggable, PointerSensor, createContainmentModifier } = await import('dragdoll');
+  if (!grid.value) return;
   document.addEventListener('keydown', onKonami);
 
-  const container = containerRef.value;
-  if (!container) return;
+  let tile;
+  let from;
+  let bounds;
+  sensor = new PointerSensor(grid.value);
+  draggable = new Draggable([sensor], {
+    startPredicate: ({ event }) => {
+      if (phase.value !== 'playing' || !event.target.matches('.puzzle-tile')) return false;
+      tile = event.target;
+      from = positions.value[tile.dataset.tile];
+      return isAdjacent(from);
+    },
+    elements: () => {
+      // The tile can slide only along the two cells it shares with the gap.
+      const { left, top } = grid.value.getBoundingClientRect();
+      const to = emptyPos.value;
+      bounds = {
+        x: left + Math.min(toCol(from), toCol(to)) * STEP,
+        y: top + Math.min(toRow(from), toRow(to)) * STEP,
+        width: TILE + Math.abs(toCol(from) - toCol(to)) * STEP,
+        height: TILE + Math.abs(toRow(from) - toRow(to)) * STEP,
+      };
+      return [tile];
+    },
+    positionModifiers: [createContainmentModifier(() => bounds)],
+    onStart: () => tile.classList.add('dragging'),
+    onEnd: (drag) => {
+      const { x, y } = drag.items[0].position;
+      const to = emptyPos.value;
+      const moved = drag.endEvent?.type === 'end' && Math.abs(x) + Math.abs(y) >= STEP * 0.35;
+      if (moved) swapWithEmpty(from);
 
-  const gridEl = container.querySelector('.puzzle-grid');
-  if (!gridEl) return;
-
-  try {
-    const { Draggable, PointerSensor, createContainmentModifier } = await import('dragdoll');
-
-    const tileEls = container.querySelectorAll('.puzzle-tile');
-
-    tileEls.forEach((el) => {
-      const tileIdx = parseInt(el.dataset.tile);
-      const sensor = new PointerSensor(el);
-
-      const draggable = new Draggable([sensor], {
-        elements: () => [el],
-        startPredicate: () => {
-          if (phase.value !== 'playing') return false;
-          return isAdjacent(board.indexOf(tileIdx));
-        },
-        positionModifiers: [
-          createContainmentModifier(() => {
-            const tileX = dragGridRect.left + toCol(dragTilePos) * STEP;
-            const tileY = dragGridRect.top + toRow(dragTilePos) * STEP;
-            const emptyX = dragGridRect.left + toCol(dragEmptyPos) * STEP;
-            const emptyY = dragGridRect.top + toRow(dragEmptyPos) * STEP;
-            return {
-              x: Math.min(tileX, emptyX),
-              y: Math.min(tileY, emptyY),
-              width: Math.abs(tileX - emptyX) + TILE,
-              height: Math.abs(tileY - emptyY) + TILE,
-            };
-          }),
-        ],
-        applyPosition: ({ item, phase: p }) => {
-          if (p === 'end' || p === 'end-align') return;
-          el.style.transform = `translate(${item.position.x}px, ${item.position.y}px)`;
-        },
-        onStart: () => {
-          dragTilePos = board.indexOf(tileIdx);
-          dragEmptyPos = emptyPos.value;
-          const r = gridEl.getBoundingClientRect();
-          dragGridRect = { left: r.left, top: r.top };
-          el.classList.add('dragging');
-        },
-        onEnd: (drag) => {
-          const p = drag.items[0]?.position;
-          const dx = p?.x || 0;
-          const dy = p?.y || 0;
-          const dist = Math.abs(dx) + Math.abs(dy);
-
-          if (dist >= STEP * 0.35) {
-            // FLIP: keep the tile visually at the drop point while
-            // left/top silently snap to the new cell, then animate
-            // transform back to 0. Mobile (and Chrome's mobile
-            // emulation) otherwise replays the left/top change as a
-            // CSS transition from the original cell.
-            const fromX = (toCol(dragTilePos) - toCol(dragEmptyPos)) * STEP + dx;
-            const fromY = (toRow(dragTilePos) - toRow(dragEmptyPos)) * STEP + dy;
-
-            el.style.transition = 'none';
-            el.style.transform = '';
-            swapWithEmpty(dragTilePos);
-
-            nextTick(() => {
-              // Force the no-transition + new left/top state to commit
-              // before we re-enable left/top transitions.
-              void el.offsetHeight;
-
-              el.style.transition = '';
-              el.classList.remove('dragging');
-
-              el.animate(
-                [
-                  { transform: `translate(${fromX}px, ${fromY}px)` },
-                  { transform: 'translate(0px, 0px)' },
-                ],
-                { duration: 150, easing: 'ease' },
-              );
-            });
-          } else {
-            el.classList.remove('dragging');
-            const cur = el.style.transform;
-            el.style.transform = '';
-            if (cur) {
-              el.animate([{ transform: cur }, { transform: 'translate(0px,0px)' }], {
-                duration: 150,
-                easing: 'ease',
-              });
-            }
-          }
-        },
+      // Animate from the release point to the cell Vue renders.
+      const dx = x + (moved ? (toCol(from) - toCol(to)) * STEP : 0);
+      const dy = y + (moved ? (toRow(from) - toRow(to)) * STEP : 0);
+      tile.style.transform = '';
+      tile.classList.remove('dragging');
+      tile.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }], {
+        duration: 150,
+        easing: 'ease',
       });
+    },
+  });
 
-      cleanupFns.push(() => {
-        draggable.destroy();
-        sensor.destroy();
-      });
-    });
-
-    // Start the game loop.
-    await delay(800);
-    shuffle();
-  } catch (e) {
-    console.warn('Puzzle demo init error:', e);
-  }
+  await delay(800);
+  if (grid.value) shuffle();
 });
 
 onUnmounted(() => {
   document.removeEventListener('keydown', onKonami);
-  cleanupFns.forEach((fn) => fn());
-  cleanupFns = [];
+  draggable?.destroy();
+  sensor?.destroy();
 });
 </script>
 
 <template>
-  <div ref="containerRef" class="puzzle-wrapper">
+  <div class="puzzle-wrapper">
     <div class="puzzle-label" :class="{ visible: phase === 'playing', solved: phase === 'solved' }">
       {{ phase === 'solved' || phase === 'reveal' ? 'Nice work!' : 'Slide to solve' }}
     </div>
-    <div class="puzzle-grid" :class="[phase]">
+    <div ref="grid" class="puzzle-grid" :class="[phase]">
       <!-- Rotating glow behind the merged image -->
       <div class="reveal-glow" />
 
@@ -291,8 +221,8 @@ onUnmounted(() => {
         :data-tile="idx"
         class="puzzle-tile"
         :style="{
-          left: tilePixelPos(idx).x + 'px',
-          top: tilePixelPos(idx).y + 'px',
+          left: toCol(positions[idx]) * STEP + 'px',
+          top: toRow(positions[idx]) * STEP + 'px',
           backgroundPosition: -(toCol(idx) * TILE) + 'px ' + -(toRow(idx) * TILE) + 'px',
         }"
       />
@@ -411,8 +341,6 @@ Tiles
   touch-action: none;
   user-select: none;
   transition:
-    left 0.15s ease,
-    top 0.15s ease,
     border-radius 0.4s ease,
     box-shadow 0.4s ease,
     opacity 0.4s ease;
@@ -426,6 +354,10 @@ Tiles
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.2),
     0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.puzzle-grid.shuffling .puzzle-tile {
+  transition: left 0.15s ease, top 0.15s ease;
 }
 
 .puzzle-tile:hover {

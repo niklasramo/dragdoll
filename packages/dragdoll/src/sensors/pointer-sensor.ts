@@ -131,7 +131,7 @@ export class PointerSensor<
   // Indicator if the instance is destroyed.
   readonly isDestroyed: boolean;
 
-  // The options object to be used for addEventListener.
+  // Filter the initial press before binding the drag listeners.
   protected _startPredicate: (e: PointerSensorSourceEvent) => boolean;
 
   // The options object to be used for addEventListener.
@@ -586,7 +586,7 @@ export class PointerSensor<
       // Cancel current drag process.
       this.cancel();
 
-      // Update options to instace.
+      // Store the new options before binding the start listener.
       if (sourceEvents) {
         this._sourceEvents = nextSourceEvents;
       }
@@ -617,7 +617,7 @@ export class PointerSensor<
     this._emitter.off(type, listenerId);
   }
 
-  // Prevent the next click event from propagating and
+  // Prevent the next trusted click on this sensor from propagating and
   // performing default action. This is useful for blocking
   // clicks after a drag ends to avoid triggering click
   // handlers on draggable elements (e.g., links, buttons).
@@ -630,8 +630,7 @@ export class PointerSensor<
     this._removeClickBlocker?.();
 
     const blockClick = (e: Event) => {
-      // Only block native browser-generated clicks, not programmatic ones.
-      // This allows testing frameworks and accessibility tools to work.
+      // A scripted click (e.g. element.click()) must leave the blocker armed.
       if (e.isTrusted) {
         e.preventDefault();
         e.stopPropagation();

@@ -2,6 +2,7 @@ import type { PointerSensorEvents } from '../../sensors/pointer-sensor.js';
 import { PointerSensor } from '../../sensors/pointer-sensor.js';
 import type { Sensor } from '../../sensors/sensor.js';
 import { SensorEventType } from '../../sensors/sensor.js';
+import { getPointerEventData } from '../../utils/get-pointer-event-data.js';
 import { getScrollableAncestors } from '../../utils/get-scrollable-ancestors.js';
 import { isScrollable } from '../../utils/is-scrollable.js';
 import { lockShadowRootSelection } from '../../utils/shadow-root-selection-lock.js';
@@ -63,7 +64,6 @@ function getEventTarget(event: PointerSensorEvents['start']) {
 interface DefaultPredicateData {
   onReset?: () => void;
   threshold?: number;
-  startTime?: number;
   dragAllowed?: boolean;
   timer?: number;
   isTouchSetup?: boolean;
@@ -149,18 +149,44 @@ export function createDefaultStartPredicate<
             ? lockShadowRootSelection(target.getRootNode())
             : null;
 
-        pd.startTime = event.srcEvent.timeStamp;
+        const startTime = event.srcEvent.timeStamp;
         pd.dragAllowed = undefined;
         pd.isTouchSetup = true;
 
         // Block the long-press contextmenu while the touch delay is active.
-        // Gated by `startTime` so it's a no-op once the gesture is reset.
         const onContextMenu = (ev: Event) => {
-          if (pd.startTime && ev.cancelable) ev.preventDefault();
+          if (ev.cancelable) ev.preventDefault();
         };
 
+        // Pointer and touch IDs are independent. In pointer mode, capture
+        // the corresponding touchstart on the pressed element.
+        let touchId = event.srcEvent.type === 'touchstart' ? event.pointerId : null;
+        const { x, y } = event;
+        const onTouchStart = (ev: TouchEvent) => {
+          // Ignore later presses if this pointer never produced a touchstart.
+          if (touchId !== null || Math.abs(ev.timeStamp - startTime) > 50) return;
+          // Several contacts can start in one event, in any order.
+          let closest = Infinity;
+          for (let i = 0; i < ev.changedTouches.length; i++) {
+            const touch = ev.changedTouches[i];
+            const node = touch.target as Node;
+            if ((node.nodeType === 3 ? node.parentNode : node) !== target) continue;
+            const distance = (touch.clientX - x) ** 2 + (touch.clientY - y) ** 2;
+            if (distance < closest) {
+              closest = distance;
+              touchId = touch.identifier;
+            }
+          }
+        };
+        if (touchId === null) {
+          target?.addEventListener('touchstart', onTouchStart as EventListener, {
+            capture: true,
+            passive: true,
+          });
+        }
+
         const onTouchMove = (ev: TouchEvent) => {
-          if (!pd.startTime) return;
+          if (touchId === null || !getPointerEventData(ev, touchId)) return;
 
           if (pd.dragAllowed) {
             ev.cancelable && ev.preventDefault();
@@ -168,7 +194,7 @@ export function createDefaultStartPredicate<
           }
 
           if (pd.dragAllowed === undefined) {
-            if (ev.cancelable && ev.timeStamp - pd.startTime > touchStartDelay) {
+            if (ev.cancelable && ev.timeStamp - startTime > touchStartDelay) {
               pd.dragAllowed = true;
               ev.preventDefault();
             } else {
@@ -193,6 +219,7 @@ export function createDefaultStartPredicate<
         // invoked automatically when the predicate data is reset (gesture end /
         // cancel / reject / unbind), so there's no manual end-listener bookwork.
         pd.onReset = () => {
+          target?.removeEventListener('touchstart', onTouchStart as EventListener, true);
           eventWindow.removeEventListener('contextmenu', onContextMenu, CONTEXT_MENU_OPTS);
           scrollables.forEach((scrollable) => {
             scrollable.removeEventListener('touchmove', onTouchMove as EventListener, {
@@ -202,7 +229,6 @@ export function createDefaultStartPredicate<
           if (pd.timer !== undefined) pd.timer = void eventWindow.clearTimeout(pd.timer);
           releaseSelection?.();
           releaseRootSelection?.();
-          pd.startTime = 0;
           pd.dragAllowed = undefined;
           pd.isTouchSetup = false;
         };
@@ -214,10 +240,9 @@ export function createDefaultStartPredicate<
         // check if the first touchstart/touchmove is cancelable, but we seem to
         // need one touchmove event to know that, which is already too late.
         //
-        // With `touchStartDelay <= 0` no timer is scheduled; the drag then
-        // starts on the first cancelable touchmove (see `onTouchMove`), so a
-        // stationary press stays pending and resolves to a plain tap — which is
-        // the desired behavior for touch (a zero-movement press is never a drag).
+        // A nonpositive delay leaves activation to onTouchMove, so a
+        // stationary press can still produce a tap. A positive delay also
+        // allows a stationary long press to start a drag.
         if (touchStartDelay > 0) {
           pd.timer = eventWindow.setTimeout(() => {
             pd.dragAllowed = true;

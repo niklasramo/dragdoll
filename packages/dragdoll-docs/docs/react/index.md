@@ -16,4 +16,4 @@ DragDoll React is a thin and performant React (18+) wrapper for the [DragDoll](/
 
 ## Caveats
 
-Being a wrapper over a vanilla JS library often comes with a few caveats, and such is the case with this wrapper also. The [`container`](/draggable#container) option of the [`Draggable`](/draggable) class is only _partially_ supported because it will make the core library move DOM nodes under a different node for the duration of the drag. React has its own API ([`createPortal`](https://react.dev/reference/react-dom/createPortal)) for moving DOM nodes around, which is very tricky to support in a wrapper. Read more about this in the [`useDraggable`](/react/use-draggable#container) docs.
+`useDraggable` omits the core [`container`](/draggable#container) option so that React keeps ownership of the source nodes. To display the drag outside a scroll container, enable [`dragPreview`](/react/use-draggable#dragpreview) and render a [`<DragPreview>`](/react/drag-preview). Use [`dragPreviewContainer`](/react/use-draggable#dragpreviewcontainer) to choose where the proxies appear.

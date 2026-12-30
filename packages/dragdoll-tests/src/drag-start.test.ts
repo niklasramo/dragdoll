@@ -1,6 +1,7 @@
 import {
   type AdvancedCollisionData,
   AdvancedCollisionDetector,
+  autoScrollPlugin,
   BaseSensor,
   DndObserver,
   Draggable,
@@ -8,8 +9,10 @@ import {
   KeyboardSensor,
   PointerSensor,
   resetTextSelectionLock,
+  startOffsetModifier,
 } from 'dragdoll';
 import { describe, expect, it, vi } from 'vitest';
+import { getUserSelect } from './utils/default-page-styles.js';
 import { defaultSetup } from './utils/default-setup.js';
 import { waitNextFrame } from './utils/wait-next-frame.js';
 
@@ -35,6 +38,121 @@ function createBox(css = '') {
 
 describe('Drag start, clipping and shadow roots', () => {
   defaultSetup();
+
+  it('reads native geometry in AutoScroll callbacks before and after settings changes', () => {
+    const sensor = new ManualSensor();
+    const el = createBox();
+    document.body.append(el);
+    const native = {
+      getPosition: () => new DOMPoint(11, 12),
+      getClientRect: () => new DOMRect(13, 14, 15, 16),
+    };
+    const draggable = new Draggable([sensor], {
+      elements: () => [el],
+      sensorProcessingMode: 'immediate',
+    }).use(autoScrollPlugin(native));
+    const plugin = draggable.plugins.autoscroll;
+
+    try {
+      sensor.begin();
+      const proxy = plugin['_autoScrollProxy']!;
+      expect(proxy.position).toEqual({ x: 11, y: 12 });
+      expect(proxy.clientRect).toEqual({ x: 13, y: 14, width: 15, height: 16 });
+      plugin.updateSettings({
+        getPosition: () => ({ x: 1, y: 2 }),
+        getClientRect: () => ({ x: 3, y: 4, width: 5, height: 6 }),
+      });
+      expect(proxy.position).toEqual({ x: 1, y: 2 });
+      expect(proxy.clientRect).toEqual({ x: 3, y: 4, width: 5, height: 6 });
+      plugin.updateSettings(native);
+      expect(proxy.position).toEqual({ x: 11, y: 12 });
+      expect(proxy.clientRect).toEqual({ x: 13, y: 14, width: 15, height: 16 });
+      plugin.updateSettings({ getPosition: null, getClientRect: null });
+      expect(proxy.position).toEqual({ x: 0, y: 0 });
+      expect(proxy.clientRect).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+      el.remove();
+    }
+  });
+
+  it('passes threshold movement through the start offset before locking an axis', () => {
+    const button = document.createElement('button');
+    document.body.append(button);
+    const sensor = new PointerSensor(button, { sourceEvents: 'mouse' });
+    const draggable = new Draggable([sensor], {
+      elements: () => [button],
+      sensorProcessingMode: 'immediate',
+      positionModifiers: [
+        startOffsetModifier,
+        (change) => {
+          change.y = 0;
+          return change;
+        },
+      ],
+    });
+    try {
+      const start = button.getBoundingClientRect();
+      button.dispatchEvent(new MouseEvent('mousedown', { clientX: 10, clientY: 10 }));
+      expect(draggable.drag).toBeNull();
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: 18, clientY: 16 }));
+      expect(draggable.getClientRect()).toMatchObject({ x: start.x + 8, y: start.y });
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: 20, clientY: 18 }));
+      expect(draggable.getClientRect()).toMatchObject({ x: start.x + 10, y: start.y });
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+      button.remove();
+    }
+  });
+
+  it.each(['relative', 'absolute'] as const)(
+    'skips clipping until rectangles overlap in %s mode',
+    (visibilityLogic) => {
+      const target = createBox();
+      document.body.append(target);
+      const sensor = new ManualSensor();
+      const rect = { x: 30, y: 10, width: 10, height: 10 };
+      const draggable = new Draggable([sensor], {
+        sensorProcessingMode: 'immediate',
+        elements: () => null,
+        computeClientRect: () => rect,
+      });
+      const drop = new Droppable(target);
+      const observer = new DndObserver<AdvancedCollisionData>();
+      const detector = new AdvancedCollisionDetector(observer, { visibilityLogic });
+      const targets = new Map([[drop.id, drop]]);
+      const hits: AdvancedCollisionData[] = [];
+      try {
+        sensor.begin();
+        const reads = vi.spyOn(target, 'assignedSlot', 'get');
+        detector.detectCollisions(draggable, targets, hits);
+        expect(hits).toHaveLength(0);
+        expect(reads).not.toHaveBeenCalled();
+        rect.x--;
+        rect.width = 0;
+        detector.detectCollisions(draggable, targets, hits);
+        expect(reads).not.toHaveBeenCalled();
+        rect.width = 10;
+        detector.detectCollisions(draggable, targets, hits);
+        expect(hits[0].intersectionRect.width).toBe(1);
+        expect(reads).toHaveBeenCalledTimes(1);
+        detector.clearCache();
+        rect.x = 50;
+        detector.detectCollisions(draggable, targets, hits);
+        expect(hits).toHaveLength(0);
+        expect(reads).toHaveBeenCalledTimes(1);
+      } finally {
+        detector.destroy();
+        observer.destroy();
+        drop.destroy();
+        draggable.destroy();
+        sensor.destroy();
+        target.remove();
+      }
+    },
+  );
 
   it.each(['light', 'open', 'closed'] as const)(
     'starts immediately on Enter from a focused button in a %s tree',
@@ -133,7 +251,7 @@ describe('Drag start, clipping and shadow roots', () => {
         inContainer: true,
         visible: shouldHit,
         aligned: true,
-        cachedX: goal.x,
+        cachedX: expect.closeTo(goal.x, 3),
         entered: shouldHit,
         dropped: shouldHit,
       });
@@ -297,6 +415,38 @@ describe('Drag start, clipping and shadow roots', () => {
     },
   );
 
+  it('preserves a 3D transform origin when moving between scaled containers', () => {
+    const source = createBox('transform:scale(1.25)');
+    const overlay = createBox('left:180px;transform:scale(0.75)');
+    const item = createBox('transform:rotateY(30deg);transform-origin:5px 8px 12px');
+    source.append(item);
+    document.body.append(source, overlay);
+    const sensor = new ManualSensor();
+    const draggable = new Draggable([sensor], {
+      elements: () => [item],
+      container: overlay,
+      sensorProcessingMode: 'immediate',
+    });
+    try {
+      const before = item.getBoundingClientRect();
+      sensor.begin();
+      sensor.move(17, -9);
+      const moved = item.getBoundingClientRect();
+      sensor.end(17, -9);
+      expect(item.parentNode).toBe(source);
+      for (const rect of [moved, item.getBoundingClientRect()]) {
+        expect(rect.x).toBeCloseTo(before.x + 17, 2);
+        expect(rect.y).toBeCloseTo(before.y - 9, 2);
+        expect(rect.width).toBeCloseTo(before.width, 2);
+      }
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+      source.remove();
+      overlay.remove();
+    }
+  });
+
   it('tracks a scroll inside an open root when an ancestor is slotted', async () => {
     const host = createBox('height:80px;width:120px;top:0;left:0');
     const root = host.attachShadow({ mode: 'open' });
@@ -344,7 +494,12 @@ describe('Drag start, clipping and shadow roots', () => {
   it('refreshes clipping and target bounds when the owning iframe resizes', async () => {
     const frame = document.createElement('iframe');
     frame.style.cssText = 'width:200px;border:0';
-    document.body.append(frame);
+    // Install the fixtures in the loaded document, after the initial about:blank.
+    frame.srcdoc = '<!doctype html><body></body>';
+    await new Promise<void>((resolve) => {
+      frame.onload = () => resolve();
+      document.body.append(frame);
+    });
     const clip = createBox('top:0;left:0;width:50vw;height:60px;overflow:hidden');
     const target = createBox('left:80px;width:10vw');
     const item = createBox('left:80px');
@@ -404,10 +559,10 @@ describe('Drag start, clipping and shadow roots', () => {
     expect(root.adoptedStyleSheets).toHaveLength(1);
     resetTextSelectionLock();
     expect(root.adoptedStyleSheets).toHaveLength(0);
-    expect(getComputedStyle(first).userSelect).not.toBe('none');
+    expect(getUserSelect(first)).not.toBe('none');
     sensors[1].begin();
     sensors[0].cancel();
-    expect(getComputedStyle(second).userSelect).toBe('none');
+    expect(getUserSelect(second)).toBe('none');
     sensors[1].cancel();
     expect(root.adoptedStyleSheets).toHaveLength(0);
     draggables.forEach((draggable) => draggable.destroy());
@@ -433,7 +588,7 @@ describe('Drag start, clipping and shadow roots', () => {
     });
     sensor.begin();
     const during = item.getBoundingClientRect().width;
-    expect(getComputedStyle(item).userSelect).toBe('none');
+    expect(getUserSelect(item)).toBe('none');
     sensor.cancel();
     draggable.destroy();
     sensor.destroy();

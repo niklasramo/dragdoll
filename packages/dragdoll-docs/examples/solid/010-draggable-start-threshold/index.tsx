@@ -1,39 +1,20 @@
 /** @jsxImportSource solid-js */
 import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
-import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 
-function DraggableCard() {
-  let element: HTMLAnchorElement | null = null;
-  const [zIndex, setZIndex] = createSignal(1);
-  let zIndexCounter = 1;
+function App() {
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
-
-  // No startPredicate or positionModifiers needed — the library defaults handle
-  // a draggable link out of the box: a plain click navigates while a drag moves
-  // it (mouse/pen distance threshold), touch long-press starts the drag (native
-  // scroll otherwise), preventClickOnEnd blocks the post-drag click, and
-  // start-offset keeps the element glued to the pointer. Customize via
-  // `createDefaultStartPredicate({ ... })`.
+  // The default threshold keeps a click on the link separate from a drag.
   const draggable = useDraggable([pointerSensor], {
-    elements: () => (element ? [element] : []),
-    onStart: () => {
-      setZIndex(++zIndexCounter);
-    },
+    elements: ({ drag }) => [drag.sensor.element as HTMLAnchorElement],
   });
   const drag = useDraggableDrag(draggable);
 
-  const setRefs = (node: HTMLAnchorElement) => {
-    element = node;
-    setPointerSensorRef(node);
-  };
-
   return (
     <a
-      ref={setRefs}
+      ref={setPointerSensorRef}
       href="https://muuri.dev"
       class={`card draggable ${drag() ? 'dragging' : ''}`}
-      style={{ 'z-index': zIndex() }}
       target="_blank"
       rel="noopener noreferrer"
       draggable={false}
@@ -46,13 +27,4 @@ function DraggableCard() {
   );
 }
 
-function App() {
-  return <DraggableCard />;
-}
-
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Failed to find the root element');
-}
-
-render(() => <App />, root);
+render(() => <App />, document.getElementById('root')!);

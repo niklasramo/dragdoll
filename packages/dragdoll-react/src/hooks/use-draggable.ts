@@ -120,8 +120,7 @@ export function useDraggable<S extends Sensor = Sensor>(
       const draggable = new Draggable<S>(resolvedSensorsRef.current, {
         id,
         ...draggableSettingsRef.current,
-        // Override the elements method dynamically so it does not
-        // cause recreation on settings equality check.
+        // Read the latest elements callback without replacing the preview wrapper.
         elements(data) {
           const settings = draggableSettingsRef.current;
           const sources = elementsRef.current?.(data) ?? null;
@@ -167,7 +166,7 @@ export function useDraggable<S extends Sensor = Sensor>(
               // Transition the store entry to exiting state.
               dragPreviewStore.startExiting(data.draggable, cleanup);
             } else {
-              // Instant removal (current behavior).
+              // Clear the preview state now and remove the proxy nodes on the next task.
               dragPreviewStore.remove(data.draggable);
               setTimeout(() => {
                 for (const el of proxies) el.remove();

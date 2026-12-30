@@ -18,6 +18,7 @@ import { StrictMode, useCallback, useLayoutEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const COLUMN_IDS = ['todo', 'doing', 'done'] as const;
+const COLUMN_TITLES = { todo: 'Todo', doing: 'Doing', done: 'Done' };
 const INITIAL_CARD_COUNT = 1000;
 const CARD_HEIGHT = 40;
 const CARD_GAP = 8;
@@ -53,7 +54,6 @@ type Card = {
 
 type Column = {
   id: ColumnId;
-  title: string;
   cards: Card[];
 };
 
@@ -311,20 +311,10 @@ class VirtualKanbanController {
   }
 
   private initColumns() {
-    this.columnById.set('todo', {
-      id: 'todo',
-      title: 'Todo',
-      cards: createCards('todo', INITIAL_CARD_COUNT),
-    });
-    this.columnById.set('doing', {
-      id: 'doing',
-      title: 'Doing',
-      cards: createCards('doing', INITIAL_CARD_COUNT),
-    });
-    this.columnById.set('done', { id: 'done', title: 'Done', cards: [] });
-
-    for (const columnId of COLUMN_IDS) {
-      const column = this.columnById.get(columnId)!;
+    for (const id of COLUMN_IDS) {
+      const cards = id === 'done' ? [] : createCards(id, INITIAL_CARD_COUNT);
+      const column = { id, cards };
+      this.columnById.set(id, column);
       this.updateLocationRange(column, 0);
     }
   }
@@ -1202,104 +1192,41 @@ function KanbanBoard() {
   return (
     <main className="kanban-demo" aria-label="Virtualized Kanban board">
       <div ref={setBoardRef} className="kanban-board" data-kanban-board>
-        <section
-          className="kanban-column"
-          data-column-id="todo"
-          aria-labelledby="kanban-column-title-todo"
-        >
-          <header className="kanban-column-header">
-            <h2 id="kanban-column-title-todo" className="kanban-column-title">
-              Todo
-            </h2>
-            <span className="kanban-header-actions">
-              <span className="kanban-count" data-column-count="todo">
-                0
+        {COLUMN_IDS.map((id) => (
+          <section
+            key={id}
+            className="kanban-column"
+            data-column-id={id}
+            aria-labelledby={`kanban-column-title-${id}`}
+          >
+            <header className="kanban-column-header">
+              <h2 id={`kanban-column-title-${id}`} className="kanban-column-title">
+                {COLUMN_TITLES[id]}
+              </h2>
+              <span className="kanban-header-actions">
+                <span className="kanban-count" data-column-count={id}>
+                  0
+                </span>
+                <button
+                  className="kanban-add-card"
+                  type="button"
+                  data-add-card={id}
+                  aria-label={`Add card to ${COLUMN_TITLES[id]}`}
+                >
+                  +
+                </button>
               </span>
-              <button
-                className="kanban-add-card"
-                type="button"
-                data-add-card="todo"
-                aria-label="Add card to Todo"
-              >
-                +
-              </button>
-            </span>
-          </header>
-          <div className="kanban-scroll" data-column-scroll>
-            <div
-              className="kanban-list"
-              data-column-list
-              role="list"
-              aria-labelledby="kanban-column-title-todo"
-            />
-          </div>
-        </section>
-
-        <section
-          className="kanban-column"
-          data-column-id="doing"
-          aria-labelledby="kanban-column-title-doing"
-        >
-          <header className="kanban-column-header">
-            <h2 id="kanban-column-title-doing" className="kanban-column-title">
-              Doing
-            </h2>
-            <span className="kanban-header-actions">
-              <span className="kanban-count" data-column-count="doing">
-                0
-              </span>
-              <button
-                className="kanban-add-card"
-                type="button"
-                data-add-card="doing"
-                aria-label="Add card to Doing"
-              >
-                +
-              </button>
-            </span>
-          </header>
-          <div className="kanban-scroll" data-column-scroll>
-            <div
-              className="kanban-list"
-              data-column-list
-              role="list"
-              aria-labelledby="kanban-column-title-doing"
-            />
-          </div>
-        </section>
-
-        <section
-          className="kanban-column"
-          data-column-id="done"
-          aria-labelledby="kanban-column-title-done"
-        >
-          <header className="kanban-column-header">
-            <h2 id="kanban-column-title-done" className="kanban-column-title">
-              Done
-            </h2>
-            <span className="kanban-header-actions">
-              <span className="kanban-count" data-column-count="done">
-                0
-              </span>
-              <button
-                className="kanban-add-card"
-                type="button"
-                data-add-card="done"
-                aria-label="Add card to Done"
-              >
-                +
-              </button>
-            </span>
-          </header>
-          <div className="kanban-scroll" data-column-scroll>
-            <div
-              className="kanban-list"
-              data-column-list
-              role="list"
-              aria-labelledby="kanban-column-title-done"
-            />
-          </div>
-        </section>
+            </header>
+            <div className="kanban-scroll" data-column-scroll>
+              <div
+                className="kanban-list"
+                data-column-list
+                role="list"
+                aria-labelledby={`kanban-column-title-${id}`}
+              />
+            </div>
+          </section>
+        ))}
       </div>
     </main>
   );

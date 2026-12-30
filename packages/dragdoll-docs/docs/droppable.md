@@ -27,8 +27,8 @@ droppable.destroy();
 ## Class
 
 ```ts
-class Droppable {
-  constructor(element: HTMLElement | SVGSVGElement | null, options: DroppableOptions = {}) {}
+declare class Droppable {
+  constructor(element: HTMLElement | SVGSVGElement | null, options?: DroppableOptions);
 }
 ```
 
@@ -96,15 +96,16 @@ The returned rectangle should have the following properties:
 **Example:**
 
 ```ts
-const droppable = new Droppable(null, {
-  computeClientRect: (droppable) => {
-    // Return a custom rectangle when element is null
-    return { x: 100, y: 100, width: 200, height: 200 };
-  },
+import { Droppable } from 'dragdoll';
+
+// A virtual drop zone without a DOM element.
+const virtualZone = new Droppable(null, {
+  computeClientRect: () => ({ x: 100, y: 100, width: 200, height: 200 }),
 });
 
-// Or use a custom rectangle even when element exists
-const droppable = new Droppable(element, {
+// A larger hit area around an existing element.
+const element = document.querySelector<HTMLElement>('.droppable')!;
+const expandedZone = new Droppable(element, {
   computeClientRect: (droppable) => {
     const rect = droppable.element?.getBoundingClientRect();
     if (!rect) return droppable.getClientRect();
@@ -276,30 +277,30 @@ Emitted when the droppable is destroyed. There is no payload for this event.
 ### DroppableId
 
 ```ts
-// Import
 import type { DroppableId } from 'dragdoll/droppable';
+```
 
-// Type
+```ts
 type DroppableId = symbol | string | number;
 ```
 
 ### DroppableEventType
 
 ```ts
-// Import
 import type { DroppableEventType } from 'dragdoll/droppable';
+```
 
-// Type
+```ts
 type DroppableEventType = 'destroy';
 ```
 
 ### DroppableEventCallbacks
 
 ```ts
-// Import
 import type { DroppableEventCallbacks } from 'dragdoll/droppable';
+```
 
-// Interface
+```ts
 interface DroppableEventCallbacks {
   destroy: () => void;
 }
@@ -308,10 +309,10 @@ interface DroppableEventCallbacks {
 ### DroppableOptions
 
 ```ts
-// Import
 import type { DroppableOptions } from 'dragdoll/droppable';
+```
 
-// Interface
+```ts
 interface DroppableOptions {
   id?: DroppableId;
   accept?: Set<DraggableDndGroup> | ((draggable: AnyDraggable) => boolean);
@@ -323,10 +324,10 @@ interface DroppableOptions {
 ### DroppableDefaultSettings
 
 ```ts
-// Import
 import { DroppableDefaultSettings } from 'dragdoll/droppable';
+```
 
-// Object
+```ts
 const DroppableDefaultSettings = {
   accept: () => true,
   computeClientRect: (droppable: Droppable) =>

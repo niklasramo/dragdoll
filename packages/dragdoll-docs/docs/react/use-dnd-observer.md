@@ -31,7 +31,7 @@ function App() {
 
 ```ts
 function useDndObserver<T extends CollisionData = CollisionData>(
-  settings?: UseDndObserverOptions<T>,
+  settings?: UseDndObserverSettings<T>,
 ): DndObserver<T> | null;
 ```
 
@@ -45,8 +45,7 @@ type settings = UseDndObserverSettings<T>;
 
 Configuration settings for the `DndObserver`.
 
-> [!WARNING]
-> You **MUST** memoize the settings object (e.g. with `useMemo`) to prevent unnecessary re-evaluations and performance issues.
+Memoizing the settings object is optional.
 
 #### collisionDetector
 
@@ -198,10 +197,10 @@ Returns the [`DndObserver`](/dnd-observer) instance or `null` if not yet initial
 ### UseDndObserverSettings
 
 ```ts
-// Import
 import type { UseDndObserverSettings } from 'dragdoll-react';
+```
 
-// Interface
+```ts
 interface UseDndObserverSettings<T extends CollisionData = CollisionData> {
   collisionDetector?: DndObserverOptions<T>['collisionDetector'];
   onStart?: DndObserverEventCallbacks<T>['start'];

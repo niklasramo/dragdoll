@@ -97,6 +97,9 @@ export class AdvancedCollisionDetector<
     const droppableRect = droppable.getClientRect();
     if (!draggableRect || !droppableRect) return null;
 
+    // Clipping can only shrink these rectangles.
+    if (!getIntersectionRect(draggableRect, droppableRect, CLIP_RECT)) return null;
+
     // Get the clip mask key.
     let clipMaskKey = state.clipMaskKeyMap.get(droppable);
 

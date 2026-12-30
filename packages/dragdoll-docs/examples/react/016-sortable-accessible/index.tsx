@@ -1,4 +1,4 @@
-// Sortable list with pointer drag and keyboard reorder.
+// Sortable list with drag, move buttons and keyboard reorder.
 //
 // Pointer: drag items via mouse/touch. A DragPreview proxy
 // follows the pointer while the original stays in-flow as a
@@ -81,6 +81,7 @@ interface A11yDragState {
 // Lives outside React state because it is read/written
 // synchronously in hot paths (collision handler, swap).
 interface Shared {
+  pressedSensor: PointerSensor | null;
   itemHeight: number;
   itemStride: number;
   listOffsetTop: number;
@@ -102,20 +103,14 @@ function announce(el: HTMLElement | null, msg: string) {
 // Measurement
 // -----------
 
-function measure(
-  s: Shared,
-  elMap: Map<string, HTMLLIElement>,
-  items: ItemData[],
-  listEl: HTMLUListElement,
-) {
+function measure(s: Shared, elMap: Map<string, HTMLLIElement>, items: ItemData[]) {
   const el0 = elMap.get(items[0].id);
   const el1 = elMap.get(items[1].id);
   if (!el0 || !el1) return;
-  const r0 = el0.getBoundingClientRect();
-  const r1 = el1.getBoundingClientRect();
-  s.itemHeight = r0.height;
-  s.itemStride = r1.top - r0.top;
-  s.listOffsetTop = r0.top - listEl.getBoundingClientRect().top;
+  // Layout offsets stay stable while rows animate back after a cancellation.
+  s.itemHeight = el0.offsetHeight;
+  s.listOffsetTop = el0.offsetTop;
+  s.itemStride = el1.offsetTop - s.listOffsetTop;
 }
 
 function invalidateCache(s: Shared) {
@@ -130,13 +125,8 @@ function listRect(s: Shared, listEl: HTMLUListElement): DOMRect {
 // Virtual layout
 // --------------
 
-function initVirtual(
-  s: Shared,
-  elMap: Map<string, HTMLLIElement>,
-  items: ItemData[],
-  listEl: HTMLUListElement,
-) {
-  measure(s, elMap, items, listEl);
+function initVirtual(s: Shared, elMap: Map<string, HTMLLIElement>, items: ItemData[]) {
+  measure(s, elMap, items);
   s.virtualOrder = items.map((_, i) => i);
   s.virtualIndexOf = items.map((_, i) => i);
 }
@@ -297,6 +287,7 @@ const SortableItem = memo(function SortableItem({
   item,
   isDragging,
   isA11y,
+  moveItem,
   dragRef,
   a11yRef,
   listRef,
@@ -309,6 +300,7 @@ const SortableItem = memo(function SortableItem({
   item: ItemData;
   isDragging: boolean;
   isA11y: boolean;
+  moveItem: (item: ItemData, step: number) => void;
   dragRef: React.RefObject<PointerDragState | null>;
   a11yRef: React.RefObject<A11yDragState | null>;
   listRef: React.RefObject<HTMLUListElement | null>;
@@ -381,7 +373,7 @@ const SortableItem = memo(function SortableItem({
         // Runs before DndObserver reads rects.
         const list = listRef.current;
         if (list) {
-          initVirtual(shared.current, elMapRef.current, itemsRef.current, list);
+          initVirtual(shared.current, elMapRef.current, itemsRef.current);
           invalidateCache(shared.current);
         }
 
@@ -390,11 +382,15 @@ const SortableItem = memo(function SortableItem({
       dragPreview: true,
       dragPreviewContainer: () => document.getElementById('drag-container') as HTMLElement,
       dragPreviewExitTimeout: DRAG_PREVIEW_EXIT_TIMEOUT,
-      // Use the default start predicate (mouse/pen distance threshold, touch
-      // long-press, native interactive content left alone), but never start a
-      // pointer drag while an accessible keyboard drag is in progress.
-      startPredicate: (data: Parameters<typeof pointerStartPredicate>[0]) =>
-        a11yRef.current ? false : pointerStartPredicate(data),
+      // The list has one order. Reserve it on press, before two long presses
+      // can start in the same frame. The sensor clears its drag on release or cancel.
+      startPredicate: (data: Parameters<typeof pointerStartPredicate>[0]) => {
+        if (dragRef.current || a11yRef.current) return false;
+        const { pressedSensor } = shared.current;
+        if (pressedSensor?.drag && pressedSensor !== data.sensor) return false;
+        shared.current.pressedSensor = data.sensor;
+        return pointerStartPredicate(data);
+      },
       // Overrides positionModifiers, so startOffsetModifier (a default
       // modifier) must be re-included explicitly here.
       positionModifiers: [
@@ -460,7 +456,7 @@ const SortableItem = memo(function SortableItem({
 
   return (
     <>
-      <li ref={setLi} className={cn}>
+      <li ref={setLi} className={cn} data-id={item.id}>
         <a
           ref={setLink}
           href="https://muuri.dev"
@@ -472,6 +468,20 @@ const SortableItem = memo(function SortableItem({
         >
           {item.label}
         </a>
+        <button
+          aria-label={`Move ${item.label} up`}
+          disabled={item.domIndex === 0}
+          onClick={() => moveItem(item, -1)}
+        >
+          ↑
+        </button>
+        <button
+          aria-label={`Move ${item.label} down`}
+          disabled={item.domIndex === ITEM_COUNT - 1}
+          onClick={() => moveItem(item, 1)}
+        >
+          ↓
+        </button>
       </li>
       <DragPreview draggable={draggable}>
         {({ sourceElement, exiting, done }) => (
@@ -502,6 +512,7 @@ function App() {
     })),
   );
 
+  const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
@@ -510,6 +521,7 @@ function App() {
   const elMapRef = useRef(new Map<string, HTMLLIElement>());
 
   const shared = useRef<Shared>({
+    pressedSensor: null,
     itemHeight: 0,
     itemStride: 0,
     listOffsetTop: 0,
@@ -529,8 +541,7 @@ function App() {
 
   // Measure after first render.
   useEffect(() => {
-    const list = listRef.current;
-    if (list) measure(shared.current, elMapRef.current, items, list);
+    measure(shared.current, elMapRef.current, items);
   }, [items]);
 
   // Clear transforms after state commit.
@@ -539,20 +550,36 @@ function App() {
   }, [items]);
 
   // Commit virtual order to React state.
-  const commitOrder = useCallback(() => {
+  const commitOrder = useCallback((vo = shared.current.virtualOrder) => {
     const s = shared.current;
-    const vo = s.virtualOrder;
     if (!vo) return;
     s.virtualOrder = null;
     s.virtualIndexOf = null;
     setItems((prev) => {
       const next = vo.map((di) => prev[di]);
       for (let i = 0; i < next.length; i++) {
-        next[i] = { ...next[i], domIndex: i };
+        if (next[i].domIndex !== i) next[i] = { ...next[i], domIndex: i };
       }
       return next;
     });
   }, []);
+
+  const moveItem = useCallback(
+    (item: ItemData, step: number) => {
+      const from = item.domIndex;
+      const to = from + step;
+      const current = itemsRef.current;
+      if (shared.current.pressedSensor?.drag || dragRef.current || a11yRef.current || !current[to])
+        return;
+      const order = current.map((it) => it.domIndex);
+      order[from] = to;
+      order[to] = from;
+      commitOrder(order);
+      requestAnimationFrame(() => elMapRef.current.get(item.id)?.querySelector('a')?.focus());
+      announce(liveRef.current, `${item.label}, position ${to + 1} of ${current.length}.`);
+    },
+    [commitOrder],
+  );
 
   const dropRef = useRef(commitOrder);
   dropRef.current = commitOrder;
@@ -567,9 +594,7 @@ function App() {
       if (!d || !s.virtualOrder || !s.virtualIndexOf) return;
 
       const obs = obsRef.current;
-      // Find the dragged item by id. Use itemsRef for
-      // current state.
-      const draggedItem = itemsRef.current.find((it) => it.id === d.itemId);
+      const draggedItem = itemsById.get(d.itemId);
       if (!draggedItem) return;
 
       for (const c of collisions) {
@@ -581,7 +606,7 @@ function App() {
         const targetItemId = (drop as Droppable).data.itemId as string;
         if (targetItemId === d.itemId) continue;
 
-        const targetItem = itemsRef.current.find((it) => it.id === targetItemId);
+        const targetItem = itemsById.get(targetItemId);
         if (!targetItem) continue;
         const targetDomIdx = targetItem.domIndex;
 
@@ -617,65 +642,71 @@ function App() {
   // Keyboard reorder
   // ----------------
 
-  const a11yStart = useCallback((itemId: string) => {
-    const its = itemsRef.current;
-    const item = its.find((it) => it.id === itemId);
-    if (!item) return;
-    const list = listRef.current;
-    if (!list) return;
+  const a11yStart = useCallback(
+    (itemId: string) => {
+      const its = itemsRef.current;
+      const item = itemsById.get(itemId);
+      if (!item) return;
+      const list = listRef.current;
+      if (!list) return;
 
-    initVirtual(shared.current, elMapRef.current, its, list);
+      initVirtual(shared.current, elMapRef.current, its);
 
-    setA11yDrag({
-      itemId,
-      originalIndex: item.domIndex,
-      currentIndex: item.domIndex,
-    });
+      setA11yDrag({
+        itemId,
+        originalIndex: item.domIndex,
+        currentIndex: item.domIndex,
+      });
 
-    const el = elMapRef.current.get(itemId);
-    if (el) el.scrollIntoView({ block: 'nearest' });
+      const el = elMapRef.current.get(itemId);
+      if (el) el.scrollIntoView({ block: 'nearest' });
 
-    announce(
-      liveRef.current,
-      `Picked up ${item.label}. Position ` +
-        `${item.domIndex + 1} of ${its.length}. ` +
-        `Use arrow keys to move, Space or Enter ` +
-        `to drop, Escape to cancel.`,
-    );
-  }, []);
+      announce(
+        liveRef.current,
+        `Picked up ${item.label}. Position ` +
+          `${item.domIndex + 1} of ${its.length}. ` +
+          `Use arrow keys to move, Space or Enter ` +
+          `to drop, Escape to cancel.`,
+      );
+    },
+    [itemsById],
+  );
 
-  const a11yMove = useCallback((dir: -1 | 1) => {
-    const d = a11yRef.current;
-    const s = shared.current;
-    if (!d || !s.virtualOrder) return;
+  const a11yMove = useCallback(
+    (dir: -1 | 1) => {
+      const d = a11yRef.current;
+      const s = shared.current;
+      if (!d || !s.virtualOrder) return;
 
-    const ni = d.currentIndex + dir;
-    if (ni < 0 || ni >= s.virtualOrder.length) return;
+      const ni = d.currentIndex + dir;
+      if (ni < 0 || ni >= s.virtualOrder.length) return;
 
-    // No animation for keyboard swap.
-    vSwap(s, elMapRef.current, itemsRef.current, d.currentIndex, ni, false);
+      // No animation for keyboard swap.
+      vSwap(s, elMapRef.current, itemsRef.current, d.currentIndex, ni, false);
 
-    const updated = { ...d, currentIndex: ni };
-    setA11yDrag(updated);
-    a11yRef.current = updated;
+      const updated = { ...d, currentIndex: ni };
+      setA11yDrag(updated);
+      a11yRef.current = updated;
 
-    // Scroll using computed position.
-    const fr = listRef.current!.getBoundingClientRect();
-    const gap = s.itemStride - s.itemHeight;
-    const top = fr.top + s.listOffsetTop + ni * s.itemStride;
-    const bot = top + s.itemHeight;
-    if (top - gap < 0) {
-      window.scrollBy(0, top - gap);
-    } else if (bot + gap > window.innerHeight) {
-      window.scrollBy(0, bot + gap - window.innerHeight);
-    }
+      // Scroll using computed position.
+      const fr = listRef.current!.getBoundingClientRect();
+      const gap = s.itemStride - s.itemHeight;
+      const top = fr.top + s.listOffsetTop + ni * s.itemStride;
+      const bot = top + s.itemHeight;
+      if (top - gap < 0) {
+        window.scrollBy(0, top - gap);
+      } else if (bot + gap > window.innerHeight) {
+        window.scrollBy(0, bot + gap - window.innerHeight);
+      }
 
-    const item = itemsRef.current.find((it) => it.id === d.itemId);
-    announce(
-      liveRef.current,
-      `${item?.label || ''}, position ` + `${ni + 1} of ${s.virtualOrder.length}.`,
-    );
-  }, []);
+      const item = itemsById.get(d.itemId);
+      announce(
+        liveRef.current,
+        `${item?.label || ''}, position ` + `${ni + 1} of ${s.virtualOrder.length}.`,
+      );
+    },
+    [itemsById],
+  );
 
   const a11yEnd = useCallback(
     (cancel: boolean) => {
@@ -686,7 +717,7 @@ function App() {
       a11yRef.current = null;
 
       const its = itemsRef.current;
-      const item = its.find((it) => it.id === d.itemId);
+      const item = itemsById.get(d.itemId);
       const s = shared.current;
 
       if (cancel) {
@@ -708,7 +739,7 @@ function App() {
       const el = elMapRef.current.get(d.itemId);
       el?.querySelector('a')?.focus({ preventScroll: true });
     },
-    [commitOrder],
+    [commitOrder, itemsById],
   );
 
   // Global keyboard handler.
@@ -733,13 +764,17 @@ function App() {
         return;
       }
 
-      if (e.shiftKey && (e.key === ' ' || e.key === 'Enter')) {
+      if (
+        e.target instanceof HTMLAnchorElement &&
+        e.shiftKey &&
+        (e.key === ' ' || e.key === 'Enter')
+      ) {
         const li = (e.target as Element).closest('.sortable-item') as HTMLLIElement | null;
         if (!li) return;
-        const id = Array.from(elMapRef.current.entries()).find(([, el]) => el === li)?.[0];
+        const id = li.dataset.id;
         if (id) {
           e.preventDefault();
-          a11yStart(id);
+          if (!shared.current.pressedSensor?.drag && !dragRef.current) a11yStart(id);
         }
       }
     };
@@ -767,6 +802,7 @@ function App() {
             item={item}
             isDragging={draggingId === item.id}
             isA11y={a11yDrag?.itemId === item.id}
+            moveItem={moveItem}
             dragRef={dragRef}
             a11yRef={a11yRef}
             listRef={listRef}

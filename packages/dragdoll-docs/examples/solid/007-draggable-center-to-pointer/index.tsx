@@ -9,21 +9,16 @@ import {
 } from 'dragdoll-solid';
 import { render } from 'solid-js/web';
 
-function DraggableCard() {
+function App() {
   let element: HTMLDivElement | null = null;
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
   const draggableSettings: UseDraggableSettings = {
     elements: () => (element ? [element] : []),
-    // Intentionally overrides the default positionModifiers (which include
-    // startOffsetModifier). "Center under pointer" and "keep the grab point"
-    // are mutually exclusive, so we replace start-offset with this centering
-    // modifier rather than composing with it.
+    // Center the card on pickup by replacing the default start offset.
     positionModifiers: [
       (change, { drag, item, phase }) => {
-        // Align the dragged element so that the pointer
-        // is in the center of the element.
         if (phase === 'start' && drag.sensor instanceof PointerSensor) {
           const { clientRect } = item;
           const { x, y } = drag.startEvent;
@@ -55,13 +50,4 @@ function DraggableCard() {
   );
 }
 
-function App() {
-  return <DraggableCard />;
-}
-
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Failed to find the root element');
-}
-
-render(() => <App />, root);
+render(() => <App />, document.getElementById('root')!);

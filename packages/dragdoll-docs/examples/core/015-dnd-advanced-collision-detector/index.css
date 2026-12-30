@@ -80,10 +80,6 @@ body {
 .drag-preview {
   z-index: 1000;
   pointer-events: none;
-
-  &.animating {
-    transition: transform 0.3s cubic-bezier(0.33, 0.975, 0, 1.65);
-  }
 }
 
 @media (width < 600px) {

@@ -4,14 +4,10 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { memo, RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const DraggableCardMemo = memo(function DraggableCard({
-  zIndexRef,
-}: {
-  zIndexRef: RefObject<number>;
-}) {
+function DraggableCard({ zIndexRef }: { zIndexRef: RefObject<number> }) {
   const elementRef = useRef<HTMLDivElement>(null);
   const [zIndex, setZIndex] = useState(1);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
@@ -23,7 +19,7 @@ const DraggableCardMemo = memo(function DraggableCard({
         setZIndex(++zIndexRef.current);
       },
     }),
-    [],
+    [zIndexRef],
   );
   const draggable = useDraggable([pointerSensor, keyboardSensor], draggableSettings);
   const drag = useDraggableDrag(draggable);
@@ -48,20 +44,14 @@ const DraggableCardMemo = memo(function DraggableCard({
       </svg>
     </div>
   );
-});
+}
 
 function App() {
   const zIndexRef = useRef(1);
-  return [1, 2, 3, 4].map((id) => <DraggableCardMemo key={id} zIndexRef={zIndexRef} />);
+  return [1, 2, 3, 4].map((id) => <DraggableCard key={id} zIndexRef={zIndexRef} />);
 }
 
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error('Failed to find the root element');
-}
-
-const root = createRoot(rootElement);
-root.render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,

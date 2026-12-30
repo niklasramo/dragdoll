@@ -1,4 +1,4 @@
-// Sortable list with pointer drag and keyboard reorder.
+// Sortable list with drag, move buttons and keyboard reorder.
 //
 // Pointer: drag items via mouse/touch. A clone follows the pointer while the
 // original stays in-flow as a placeholder. DndObserver handles collision-based
@@ -72,6 +72,7 @@ let listOffsetTop = 0;
 let virtualOrder: number[] | null = null;
 let virtualIndexOf: number[] | null = null;
 
+let pressedSensor: PointerSensor | null = null;
 let pointerDrag: {
   item: ItemData;
   preview: HTMLLIElement;
@@ -93,11 +94,11 @@ let cachedListRect: DOMRect | null = null;
 // -----------
 
 function measureItemDimensions() {
-  const firstRect = items[0].element.getBoundingClientRect();
-  const secondRect = items[1].element.getBoundingClientRect();
-  itemHeight = firstRect.height;
-  itemStride = secondRect.top - firstRect.top;
-  listOffsetTop = firstRect.top - listEl.getBoundingClientRect().top;
+  // Layout offsets stay stable while rows animate back after a cancellation.
+  const first = items[0].element;
+  itemHeight = first.offsetHeight;
+  listOffsetTop = first.offsetTop;
+  itemStride = items[1].element.offsetTop - listOffsetTop;
 }
 
 function invalidateListRectCache() {
@@ -158,13 +159,20 @@ function virtualSwap(fromIdx: number, toIdx: number, animate = true) {
   }
 }
 
-function commitOrder() {
-  if (!virtualOrder) return;
+function commitOrder(order = virtualOrder) {
+  if (!order) return;
 
-  const newItems = virtualOrder.map((domIdx) => items[domIdx]);
+  const newItems = order.map((domIdx) => items[domIdx]);
+  let current = listEl.firstElementChild;
   for (let i = 0; i < newItems.length; i++) {
-    newItems[i].domIndex = i;
-    listEl.appendChild(newItems[i].element);
+    if (newItems[i].domIndex !== i) {
+      newItems[i].domIndex = i;
+      const [up, down] = newItems[i].element.querySelectorAll('button');
+      up.disabled = i === 0;
+      down.disabled = i === newItems.length - 1;
+    }
+    if (current === newItems[i].element) current = current.nextElementSibling;
+    else listEl.insertBefore(newItems[i].element, current);
   }
 
   items.length = 0;
@@ -215,7 +223,7 @@ function createPreviewClone(element: HTMLLIElement): HTMLLIElement {
   s.contain = 'layout';
 
   preview.classList.add('drag-preview');
-  preview.setAttribute('aria-hidden', 'true');
+  preview.inert = true;
   element.parentElement!.appendChild(preview);
   return preview;
 }
@@ -279,9 +287,9 @@ function pointerDragEnd(cancelled: boolean) {
   const drag = pointerDrag!;
   const li = drag.item.element;
   const preview = drag.preview;
-  pointerDrag = null;
 
   const cleanup = () => {
+    pointerDrag = null;
     preview.remove();
     li.classList.remove('placeholder');
     listEl.classList.remove('is-dragging');
@@ -386,12 +394,12 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (e.shiftKey && (e.key === ' ' || e.key === 'Enter')) {
+  if (e.target instanceof HTMLAnchorElement && e.shiftKey && (e.key === ' ' || e.key === 'Enter')) {
     const li = (e.target as Element).closest('.sortable-item') as HTMLLIElement | null;
     const item = li && itemsByElement.get(li);
     if (item) {
       e.preventDefault();
-      a11yStart(item);
+      if (!pressedSensor?.drag && !pointerDrag) a11yStart(item);
     }
   }
 });
@@ -425,6 +433,25 @@ for (let i = 0; i < ITEM_COUNT; i++) {
   items.push(itemData);
   itemsByElement.set(li, itemData);
 
+  for (const step of [-1, 1]) {
+    const button = document.createElement('button');
+    button.textContent = step < 0 ? '↑' : '↓';
+    button.setAttribute('aria-label', `Move ${label} ${step < 0 ? 'up' : 'down'}`);
+    button.disabled = i + step < 0 || i + step >= ITEM_COUNT;
+    button.onclick = () => {
+      const from = itemData.domIndex;
+      const to = from + step;
+      if (pressedSensor?.drag || pointerDrag || a11yDrag || !items[to]) return;
+      const order = items.map((item) => item.domIndex);
+      order[from] = to;
+      order[to] = from;
+      commitOrder(order);
+      link.focus();
+      announce(`${label}, position ${to + 1} of ${items.length}.`);
+    };
+    li.appendChild(button);
+  }
+
   const droppable = new Droppable(li, {
     data: { item: itemData },
     computeClientRect: () => {
@@ -449,10 +476,14 @@ for (let i = 0; i < ITEM_COUNT; i++) {
       return [preview];
     },
     container: () => dragContainer,
-    // Use the default start predicate (distance threshold on mouse/pen, touch
-    // long-press, native interactive content left alone), but never start a
-    // pointer drag while an accessible keyboard drag is in progress.
-    startPredicate: (data) => (a11yDrag ? false : pointerStartPredicate(data)),
+    // The list has one order. Reserve it on press, before two long presses
+    // can start in the same frame. The sensor clears its drag on release or cancel.
+    startPredicate: (data) => {
+      if (pointerDrag || a11yDrag) return false;
+      if (pressedSensor?.drag && pressedSensor !== data.sensor) return false;
+      pressedSensor = data.sensor;
+      return pointerStartPredicate(data);
+    },
     // This example overrides positionModifiers, so it must re-include
     // startOffsetModifier explicitly (it's a default modifier otherwise).
     positionModifiers: [

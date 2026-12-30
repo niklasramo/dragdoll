@@ -2,7 +2,7 @@ import { Draggable, KeyboardMotionSensor, PointerSensor } from 'dragdoll';
 
 let zIndex = 0;
 
-const draggableElements = [...document.querySelectorAll('.draggable')] as HTMLElement[];
+const draggableElements = document.querySelectorAll<HTMLElement>('.draggable');
 
 draggableElements.forEach((element) => {
   const pointerSensor = new PointerSensor(element);

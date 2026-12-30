@@ -83,7 +83,9 @@ matrices, avoiding a matrix-to-string-to-matrix round trip.
 ```ts
 // Main entry
 import { getElementTransformString } from 'dragdoll';
+```
 
+```ts
 // Sub-path entry
 import { getElementTransformString } from 'dragdoll/utils/get-element-transform-string';
 ```

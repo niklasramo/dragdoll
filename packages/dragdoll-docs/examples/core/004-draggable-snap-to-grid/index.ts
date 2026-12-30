@@ -1,4 +1,10 @@
-import { createSnapModifier, Draggable, KeyboardSensor, PointerSensor } from 'dragdoll';
+import {
+  createSnapModifier,
+  Draggable,
+  KeyboardSensor,
+  PointerSensor,
+  startOffsetModifier,
+} from 'dragdoll';
 
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 40;
@@ -11,7 +17,7 @@ const keyboardSensor = new KeyboardSensor(element, {
 new Draggable([pointerSensor, keyboardSensor], {
   elements: () => [element],
 
-  positionModifiers: [createSnapModifier(GRID_WIDTH, GRID_HEIGHT)],
+  positionModifiers: [startOffsetModifier, createSnapModifier(GRID_WIDTH, GRID_HEIGHT)],
   onStart: () => {
     element.classList.add('dragging');
   },

@@ -10,4 +10,4 @@ https://niklasramo.github.io/dragdoll/solid/
 
 ## Copyright
 
-Copyright © 2022-2026, Niklas Rämö (inramo@gmail.com). Licensed under the [MIT license](/LICENSE.md).
+Copyright © 2022-2026, Niklas Rämö (inramo@gmail.com). Licensed under the [MIT license](./LICENSE.md).

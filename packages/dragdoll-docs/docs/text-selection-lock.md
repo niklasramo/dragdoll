@@ -23,9 +23,11 @@ Selection stays suppressed until **every** acquired lock on a document has been 
 The natural place to release a predicate-owned lock is the reserved [`predicateData.onReset`](/draggable#startpredicate) callback, which the `Draggable` invokes on every gesture reset (end / cancel / reject / unbind):
 
 ```ts
-import { lockTextSelection, SensorEventType } from 'dragdoll';
+import { Draggable, lockTextSelection, PointerSensor, SensorEventType } from 'dragdoll';
 
-const draggable = new Draggable([pointerSensor], {
+const element = document.querySelector<HTMLElement>('.draggable')!;
+const draggable = new Draggable([new PointerSensor(element)], {
+  preventTextSelection: false, // This predicate handles the lock itself.
   elements: () => [element],
   startPredicate: (data) => {
     // Acquire once, on the gesture start; the returned release is called on reset.
@@ -39,7 +41,7 @@ const draggable = new Draggable([pointerSensor], {
 ```
 
 > [!NOTE]
-> Only do this for a **fully custom** predicate. The [default predicate](/draggable-helpers#createdefaultstartpredicate) already locks selection for the whole gesture, so don't add a second lock when composing with it.
+> Only do this for a **fully custom** predicate. With `preventTextSelection` enabled (the default), the [default predicate](/draggable-helpers#createdefaultstartpredicate) locks selection from the initial pointer press. A custom predicate normally needs no extra lock once the drag starts.
 
 ## Signature
 
@@ -75,7 +77,8 @@ Manually release **all** text-selection locks on a document, including the locks
 import { resetTextSelectionLock } from 'dragdoll';
 
 resetTextSelectionLock(); // ambient document
-resetTextSelectionLock(iframe.contentDocument); // a specific document
+const frameDocument = document.querySelector('iframe')?.contentDocument;
+if (frameDocument) resetTextSelectionLock(frameDocument);
 ```
 
 ### Signature
@@ -95,7 +98,9 @@ The document to reset. Defaults to the ambient `document`.
 ```ts
 // Main entry
 import { lockTextSelection, resetTextSelectionLock } from 'dragdoll';
+```
 
+```ts
 // Sub-path entry
 import { lockTextSelection, resetTextSelectionLock } from 'dragdoll/utils/text-selection-lock';
 ```

@@ -5,12 +5,12 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { memo, RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const CARD_TRANSFORMS = ['content', 'fill', 'stroke', 'view'] as const;
 
-const DraggableCardMemo = memo(function DraggableCard({
+function DraggableCard({
   transform,
   zIndexRef,
 }: {
@@ -31,7 +31,7 @@ const DraggableCardMemo = memo(function DraggableCard({
         setZIndex(++zIndexRef.current);
       },
     }),
-    [],
+    [zIndexRef],
   );
 
   const autoScrollSettings = useMemo(
@@ -78,7 +78,7 @@ const DraggableCardMemo = memo(function DraggableCard({
       </div>
     </div>
   );
-});
+}
 
 function App() {
   const zIndexRef = useRef(0);
@@ -87,20 +87,14 @@ function App() {
     <div className="card-container-outer">
       <div className="card-container">
         {CARD_TRANSFORMS.map((transform) => (
-          <DraggableCardMemo key={transform} transform={transform} zIndexRef={zIndexRef} />
+          <DraggableCard key={transform} transform={transform} zIndexRef={zIndexRef} />
         ))}
       </div>
     </div>
   );
 }
 
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error('Failed to find the root element');
-}
-
-const root = createRoot(rootElement);
-root.render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,

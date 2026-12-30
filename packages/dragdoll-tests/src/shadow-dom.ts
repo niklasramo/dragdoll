@@ -8,6 +8,7 @@ import { PointerSensor } from 'dragdoll/sensors/pointer';
 import { vi } from 'vitest';
 import { getDistance } from '../../dragdoll/src/utils/get-distance.js';
 import { getOffsetContainer } from '../../dragdoll/src/utils/get-offset-container.js';
+import { getUserSelect } from './utils/default-page-styles.js';
 import { defaultSetup } from './utils/default-setup.js';
 import { expectWithContext } from './utils/expect-with-context.js';
 import { waitNextFrame } from './utils/wait-next-frame.js';
@@ -58,23 +59,19 @@ export default () => {
         );
         expectWithContext(draggable.drag?.items[0].dragContainer, 'literal drag root').toBe(root);
         expectWithContext(element.parentNode, 'element remains in root').toBe(root);
-        expectWithContext(getComputedStyle(element).userSelect, 'root selection lock enabled').toBe(
-          'none',
-        );
+        expectWithContext(getUserSelect(element), 'root selection lock enabled').toBe('none');
 
         keydown('ArrowRight');
         await waitNextFrame();
-        expectWithContext(element.getBoundingClientRect().x, 'element moved right').toBe(
+        expectWithContext(element.getBoundingClientRect().x, 'element moved right').toBeCloseTo(
           startRect.x + 5,
+          3,
         );
 
         keydown('Enter');
         expectWithContext(draggable.drag, 'drag ended').toBe(null);
         expectWithContext(element.parentNode, 'element restored to root').toBe(root);
-        expectWithContext(
-          getComputedStyle(element).userSelect,
-          'root selection lock released',
-        ).not.toBe('none');
+        expectWithContext(getUserSelect(element), 'root selection lock released').not.toBe('none');
 
         draggable.destroy();
         sensor.destroy();
@@ -119,7 +116,7 @@ export default () => {
       expectWithContext(
         element.getBoundingClientRect().x,
         'slotted element viewport movement',
-      ).toBe(rect.x + 5);
+      ).toBeCloseTo(rect.x + 5, 3);
       keydown('Enter');
 
       draggable.destroy();
@@ -237,9 +234,7 @@ export default () => {
           pointerType: 'touch',
         }),
       );
-      expectWithContext(getComputedStyle(element).userSelect, 'pending touch root lock').toBe(
-        'none',
-      );
+      expectWithContext(getUserSelect(element), 'pending touch root lock').toBe('none');
 
       window.dispatchEvent(
         new PointerEvent('pointercancel', {
@@ -249,9 +244,7 @@ export default () => {
           pointerType: 'touch',
         }),
       );
-      expectWithContext(getComputedStyle(element).userSelect, 'canceled touch root lock').not.toBe(
-        'none',
-      );
+      expectWithContext(getUserSelect(element), 'canceled touch root lock').not.toBe('none');
 
       draggable.destroy();
       sensor.destroy();

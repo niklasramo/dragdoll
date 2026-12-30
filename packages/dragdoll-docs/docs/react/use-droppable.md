@@ -36,31 +36,18 @@ function DropZone() {
 ## Signature
 
 ```ts
-function useDroppable({
-  id,
-  accept,
-  data,
-  computeClientRect,
-  element,
-  dndObserver,
-}?: UseDroppableSettings): readonly [
-  Droppable | null,
-  (node: HTMLElement | SVGSVGElement | null) => void,
-];
+function useDroppable(
+  settings?: UseDroppableSettings,
+): readonly [Droppable | null, (node: HTMLElement | SVGSVGElement | null) => void];
 ```
 
 ## Parameters
 
-### options
+### settings
 
-Configuration settings for the [`Droppable`](/droppable) instance. Extends core [`DroppableOptions`](/droppable#droppableoptions) with an optional `dndObserver` setting.
+The hook accepts [`DroppableOptions`](/droppable#droppableoptions) plus `element` and `dndObserver`. Changing the element or ID replaces the instance. Changes to `accept`, `data` and `computeClientRect` update it in place. The hook also requests a collision check when `accept` or `computeClientRect` changes.
 
-> [!WARNING]
-> You **MUST** memoize the settings object (e.g. with `useMemo`) to prevent unnecessary re-evaluations and performance issues.
-
-As per React's declarative nature, these settings are always merged with the default settings and then provided to the [`Droppable`](/droppable) instance. This way there will be no cumulative effect of settings changes over time meaning that the old settings will be completely overridden by the new settings.
-
-Treat these as live settings that can be updated dynamically without recreating the droppable (except for `id`, which will cause the droppable to be recreated). When `accept` or `computeClientRect` change, the hook will automatically trigger collision detection updates.
+Memoization is optional. Keep the same `data` object if you want to retain values written to it between renders.
 
 #### id
 
@@ -68,7 +55,7 @@ Treat these as live settings that can be updated dynamically without recreating 
 type id = DroppableId;
 ```
 
-The `id` is a unique identifier for the droppable that is assigned as the droppable's [`id`](/droppable#id-1) property. It can only be provided once via the constructor options and _should not_ be changed after instantiation.
+The `id` is a unique identifier for the droppable that is assigned as the droppable's [`id`](/droppable#id-1) property.
 
 > [!IMPORTANT]  
 > The `Droppable` instance will be _automatically recreated_ when the `id` setting is explicitly provided and changed.
@@ -150,17 +137,17 @@ Returns a read-only array with two elements:
 1. **droppable**
    - The [`Droppable`](/droppable) instance, or `null` if not yet initialized
 2. **setDroppableElementRef**
-   - A ref callback to attach droppable to an element. This is the recommended way to attach the droppable to an element. You can alternatively provide an explicit element as the second parameter to the hook.
+   - Attach this ref to the drop zone or pass `element` in the settings object. The hook ignores the ref when `element` is set, including `null`.
 
 ## Types
 
 ### UseDroppableSettings
 
 ```ts
-// Import
 import type { UseDroppableSettings } from 'dragdoll-react';
+```
 
-// Interface
+```ts
 interface UseDroppableSettings extends DroppableOptions {
   element?: HTMLElement | SVGSVGElement | null;
   dndObserver?: DndObserver<any> | null;

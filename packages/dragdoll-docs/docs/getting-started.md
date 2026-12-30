@@ -1,6 +1,6 @@
 # Getting Started
 
-`dragdoll` is distributed as ES modules via subpath exports. Each module has its own entry point so you can import only what you need. That being said, _everything_ is also exported via the root `dragdoll` module to provide a bit better developer experience.
+`dragdoll` ships as ES modules. Import the public API from `dragdoll` or use the subpaths shown in the reference. Import `startOffsetModifier`, `StartOffsetSensor` and `StartOffsetSensorEvents` from the package root.
 
 ## Install
 
@@ -14,7 +14,7 @@ npm install dragdoll@2
 With peer dependencies:
 
 ```bash
-npm install dragdoll@2 eventti tikki
+npm install dragdoll@2 eventti@^4.0.4 tikki@^3.0.2
 ```
 
 ## Peer Dependencies
@@ -90,6 +90,24 @@ draggable.destroy();
 pointerSensor.destroy();
 keyboardSensor.destroy();
 ```
+
+## Shared ticker
+
+DragDoll schedules measurements in `tickerPhases.read` and DOM updates in `tickerPhases.write` on a shared `tikki` ticker. Use `ticker.once` to schedule related work in the same frame phases.
+
+```ts
+import { ticker, tickerPhases } from 'dragdoll';
+
+const card = document.querySelector<HTMLElement>('.card')!;
+ticker.once(tickerPhases.read, () => {
+  const width = card.getBoundingClientRect().width;
+  ticker.once(tickerPhases.write, () => {
+    card.style.setProperty('--measured-width', `${width}px`);
+  });
+});
+```
+
+To use an existing `AutoTicker`, call `setTicker(newTicker, { read, write })` with its phase symbols before starting any drags or scheduling work. This changes the shared ticker for all DragDoll instances. It does not move callbacks already scheduled on the old ticker.
 
 ## Callback Errors
 

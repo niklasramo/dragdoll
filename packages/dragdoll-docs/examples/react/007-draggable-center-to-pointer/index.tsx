@@ -6,10 +6,10 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { memo, StrictMode, useCallback, useMemo, useRef } from 'react';
+import { StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const DraggableCardMemo = memo(function DraggableCard() {
+function App() {
   const elementRef = useRef<HTMLDivElement>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
@@ -17,14 +17,9 @@ const DraggableCardMemo = memo(function DraggableCard() {
   const draggableSettings: UseDraggableSettings = useMemo(
     () => ({
       elements: () => (elementRef.current ? [elementRef.current] : []),
-      // Intentionally overrides the default positionModifiers (which include
-      // startOffsetModifier). "Center under pointer" and "keep the grab point"
-      // are mutually exclusive, so we replace start-offset with this centering
-      // modifier rather than composing with it.
+      // Center the card on pickup by replacing the default start offset.
       positionModifiers: [
         (change, { drag, item, phase }) => {
-          // Align the dragged element so that the pointer
-          // is in the center of the element.
           if (phase === 'start' && drag.sensor instanceof PointerSensor) {
             const { clientRect } = item;
             const { x, y } = drag.startEvent;
@@ -59,19 +54,9 @@ const DraggableCardMemo = memo(function DraggableCard() {
       </svg>
     </div>
   );
-});
-
-function App() {
-  return <DraggableCardMemo />;
 }
 
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error('Failed to find the root element');
-}
-
-const root = createRoot(rootElement);
-root.render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,

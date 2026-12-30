@@ -45,7 +45,7 @@ describe('DragPreview', () => {
             Source
           </div>
           <DragPreview draggable={draggable}>
-            <div data-testid="drag-preview">Preview Content</div>
+            <button data-testid="drag-preview">Preview Content</button>
           </DragPreview>
         </>
       );
@@ -94,6 +94,10 @@ describe('DragPreview', () => {
     expect(proxy.parentElement).toBe(document.body);
     expect(proxy.style.position).toBe('absolute');
     expect(proxy.style.pointerEvents).toBe('none');
+    const preview = proxy.querySelector('button')!;
+    preview.focus();
+    expect(document.activeElement).not.toBe(preview);
+    expect(proxy.inert).toBe(true);
 
     // The proxy element itself should contain the preview
     expect(proxy.textContent).toContain('Preview Content');

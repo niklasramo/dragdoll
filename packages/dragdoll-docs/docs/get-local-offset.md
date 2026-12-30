@@ -16,7 +16,7 @@ const targetY = 300;
 // Compute how much to adjust the element's CSS offset.
 const delta = getLocalOffset(element, targetX, targetY);
 
-// Apply the delta (e.g. to the translate CSS property).
+// This element starts with no translation. Otherwise add the delta to its current offset.
 element.style.translate = `${delta.x}px ${delta.y}px`;
 ```
 
@@ -54,13 +54,13 @@ An optional object to write the result into. If provided, the object's `x` and `
 
 ## Return Value
 
-An object `{ x, y }` representing the delta to add to the element's current CSS offset (`left`/`top`, `translate`, or `transform: translate()`). After applying this delta, the element's `getBoundingClientRect().left` will equal `targetX` and `.top` will equal `targetY`.
+Add the returned `{ x, y }` to the current offset in CSS pixels. Use positioned `left` and `top`, the individual `translate` property, or a `translate()` at the left of the transform list. The calculation assumes an invertible 2D mapping. Perspective and other 3D transforms can produce inexact results.
 
 ## How It Works
 
 When an element has ancestor transforms (e.g. a parent with `scale(0.5) rotate(45deg)`), a 1px change in the element's CSS `left` or `translate` does **not** produce a 1px change in viewport position. The relationship between CSS offsets and viewport position is defined by the parent's world transform matrix.
 
-`getLocalOffset` extracts the 2x2 linear subpart of the parent's world transform matrix (the Jacobian), inverts it, and multiplies the viewport delta to produce the correct CSS offset delta. This analytical approach requires only 1 forced reflow (for `getBoundingClientRect`) compared to the 3 reflows a probing approach would need.
+`getLocalOffset` extracts the 2x2 linear subpart of the parent's world transform matrix (the Jacobian), inverts it, and multiplies the viewport delta to produce the correct CSS offset delta. It calls `getBoundingClientRect()` once on the element and reads ancestor styles without moving the element to probe its position.
 
 If the parent's transform matrix is degenerate (e.g. `scale(0)`), the function falls back to a simple viewport delta.
 
@@ -105,22 +105,19 @@ See the [Advanced Collision Detector example](/examples#dndobserver-advanced-col
 
 ### React drag preview end positioning
 
-After a drag preview ends, transfer the final position back to the original elements using `getLocalOffset`.
+Use `getLocalOffset` in `onEnd` to move the original element to the preview's final position. This helper assumes the element starts with no translation and keeps its translation in pixels.
 
 ```ts
-onEnd: (drag) => {
-  const el = elementRef.current;
-  const item = drag.items[0];
-  if (!el || !item) return;
-  const offset = getLocalOffset(el, item.clientRect.x, item.clientRect.y);
-  const parts = (getComputedStyle(el).translate || '').split(' ');
-  const x = (parseFloat(parts[0]) || 0) + offset.x;
-  const y = (parseFloat(parts[1]) || 0) + offset.y;
-  el.style.translate = `${x}px ${y}px`;
-},
+import { getLocalOffset } from 'dragdoll';
+
+function placeCard(el: HTMLElement, targetX: number, targetY: number) {
+  const delta = getLocalOffset(el, targetX, targetY);
+  const [x, y] = el.style.translate.split(' ').map(parseFloat);
+  el.style.translate = `${(x || 0) + delta.x}px ${(y || 0) + delta.y}px`;
+}
 ```
 
-See the [React Drag Preview examples](/react/examples#dragpreview-scrollable-transforms) for complete implementations.
+See the [React Drag Preview examples](/react/examples#draggable-drag-preview) for complete implementations.
 
 ## Exports
 

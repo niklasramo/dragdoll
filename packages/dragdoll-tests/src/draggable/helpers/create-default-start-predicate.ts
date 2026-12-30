@@ -3,9 +3,12 @@ import { createDefaultStartPredicate } from 'dragdoll/draggable/helpers/create-d
 import { PointerSensor } from 'dragdoll/sensors/pointer';
 import { createFakeTouchEvent } from '../../utils/create-fake-touch-event.js';
 import { createTestElement } from '../../utils/create-test-element.js';
+import { getUserSelect } from '../../utils/default-page-styles.js';
 import { defaultSetup } from '../../utils/default-setup.js';
 import { expectWithContext } from '../../utils/expect-with-context.js';
+import { FakeTouch, FakeTouchEvent } from '../../utils/fake-touch.js';
 import { wait } from '../../utils/wait.js';
+import { waitNextFrame } from '../../utils/wait-next-frame.js';
 
 const POINTER_ID = 9999;
 
@@ -360,6 +363,159 @@ export default () => {
     });
 
     describe('touch long-press', () => {
+      it('keeps two drags independent when the first finger lifts', async () => {
+        const cards = [0, 120].map((left, index) => {
+          const element = createTestElement({ left: `${left}px` });
+          const sensor = new PointerSensor(element);
+          const draggable = new Draggable([sensor], { elements: () => [element] });
+          const send = (type: string, dx: number) =>
+            element.dispatchEvent(
+              new PointerEvent(type, {
+                bubbles: true,
+                pointerType: 'touch',
+                pointerId: index + 1,
+                isPrimary: index === 0,
+                clientX: left + 10 + dx,
+                clientY: 10,
+              }),
+            );
+          return { element, sensor, draggable, send };
+        });
+        const [first, second] = cards;
+        try {
+          first.send('pointerdown', 0);
+          second.send('pointerdown', 0);
+          await wait(300);
+          await waitNextFrame();
+          first.send('pointermove', 20);
+          second.send('pointermove', -10);
+          await waitNextFrame();
+          expect(first.element.getBoundingClientRect().x).toBeCloseTo(20);
+          expect(second.element.getBoundingClientRect().x).toBeCloseTo(110);
+
+          first.send('pointerup', 20);
+          expect(first.draggable.drag).toBeNull();
+          expect(getUserSelect(second.element)).toBe('none');
+          second.send('pointermove', 30);
+          await waitNextFrame();
+          expect(first.element.getBoundingClientRect().x).toBeCloseTo(20);
+          expect(second.element.getBoundingClientRect().x).toBeCloseTo(150);
+
+          second.send('pointercancel', 30);
+          expect(second.draggable.drag).toBeNull();
+          expect(getUserSelect(second.element)).not.toBe('none');
+        } finally {
+          for (const { element, sensor, draggable } of cards) {
+            draggable.destroy();
+            sensor.destroy();
+            element.remove();
+          }
+        }
+      });
+
+      it.each(['touch', 'pointer'] as const)(
+        'isolates pending and active holds from other contacts in %s mode',
+        async (sourceEvents) => {
+          const el = createTestElement();
+          const sibling = createTestElement();
+          const sensor = new PointerSensor(el, { sourceEvents });
+          const draggable = new Draggable([sensor], {
+            elements: () => [el],
+            capturePointer: false,
+            startPredicate: createDefaultStartPredicate({ touchStartDelay: 40 }),
+          });
+          const touch = (
+            target: HTMLElement,
+            identifier: number,
+            type: 'touchstart' | 'touchmove',
+          ) =>
+            target.dispatchEvent(
+              createFakeTouchEvent(type, { target, identifier, bubbles: true, cancelable: true }),
+            );
+          try {
+            if (sourceEvents === 'pointer') {
+              el.dispatchEvent(
+                new PointerEvent('pointerdown', {
+                  pointerId: 7,
+                  pointerType: 'touch',
+                  bubbles: true,
+                }),
+              );
+            }
+            touch(el, 0, 'touchstart');
+            touch(sibling, 7, 'touchstart');
+            expect(touch(sibling, 7, 'touchmove')).toBe(true);
+            touch(el, 2, 'touchstart');
+            expect(touch(el, 2, 'touchmove')).toBe(true);
+            await wait(85);
+            expect(draggable.drag).not.toBeNull();
+            expect(touch(sibling, 7, 'touchmove')).toBe(true);
+            expect(touch(el, 2, 'touchmove')).toBe(true);
+            expect(touch(el, 0, 'touchmove')).toBe(false);
+            sensor.cancel();
+            expect(touch(el, 0, 'touchmove')).toBe(true);
+          } finally {
+            draggable.destroy();
+            sensor.destroy();
+            el.remove();
+            sibling.remove();
+          }
+        },
+      );
+
+      it.each(['batched', 'text node', 'late'])(
+        'matches pointerdown to its own touch in a %s touchstart',
+        async (mode) => {
+          const el = createTestElement();
+          const sensor = new PointerSensor(el, { sourceEvents: 'pointer' });
+          const draggable = new Draggable([sensor], {
+            elements: () => [el],
+            capturePointer: false,
+            startPredicate: createDefaultStartPredicate({ touchStartDelay: 30 }),
+          });
+          const move = (identifier: number) =>
+            el.dispatchEvent(
+              createFakeTouchEvent('touchmove', {
+                target: el,
+                identifier,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          try {
+            const down = new PointerEvent('pointerdown', {
+              pointerId: 7,
+              pointerType: 'touch',
+              clientX: 5,
+              bubbles: true,
+            });
+            el.dispatchEvent(down);
+            const target =
+              mode === 'text node' ? el.appendChild(document.createTextNode('Move')) : el;
+            const start = new FakeTouchEvent('touchstart', {
+              bubbles: true,
+              changedTouches: [
+                new FakeTouch({ target: el, identifier: 7, clientX: 90 }),
+                new FakeTouch({ target, identifier: 0, clientX: 5 }),
+              ],
+            });
+            Object.defineProperty(start, 'timeStamp', {
+              value: down.timeStamp + (mode === 'late' ? 200 : 0),
+            });
+            el.dispatchEvent(start);
+            expect(move(7)).toBe(true);
+            await wait(70);
+            expect(draggable.drag).not.toBeNull();
+            expect(move(7)).toBe(true);
+            expect(move(0)).toBe(mode === 'late');
+          } finally {
+            draggable.destroy();
+            sensor.destroy();
+            el.remove();
+          }
+        },
+      );
+
       it('should start a drag after the touch delay elapses', async () => {
         const el = createTestElement();
         const TOUCH_DELAY = 30;

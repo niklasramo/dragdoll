@@ -20,8 +20,8 @@ const draggable = new Draggable([pointerSensor, keyboardSensor], {
 ## Class
 
 ```ts
-class Draggable<S extends Sensor = Sensor, P extends DraggablePluginMap = {}> {
-  constructor(sensors: readonly S[], options: DraggableOptions<S> = {}) {}
+declare class Draggable<S extends Sensor = Sensor, P extends DraggablePluginMap = {}> {
+  constructor(sensors: readonly S[], options?: DraggableOptions<S>);
 }
 ```
 
@@ -285,10 +285,12 @@ Default is `[startOffsetModifier]`. The [`startOffsetModifier`](/draggable-start
 type sensorProcessingMode = DraggableSensorProcessingMode;
 ```
 
-Defines how the sensor events should be processed.
+This setting controls when DragDoll prepares and applies a drag. A pending [`startPredicate`](#startpredicate) still runs synchronously on the sensor’s start and move events in either mode.
 
-- `'sampled'`: Upon receiving a "start" or "move" event from a sensor, the Draggable will schedule a task to process the event during the next tick. If another "start" or "move" event is received before the next tick Draggable will discard the previous event and process the latest event instead during the next tick. This method of "sampling" the sensor events is highly useful to avoid redundant work and layout thrashing, but there may be edge cases where you might want to use the immediate mode instead.
-- `'immediate'`: The sensor events are processed immediately (synchronously) as they are emitted. This might cause performance issues (layout thrashing to be specific) if the sensor events are emitted too frequently.
+- `'sampled'` schedules start and movement separately. The ticker batches reads before writes and combines multiple moves into a single update using the latest position.
+- `'immediate'` prepares and applies each start or move synchronously. Frequent inputs can cause repeated layout work.
+
+Ending a drag is synchronous in both modes. If a valid start is still queued, DragDoll finishes it before emitting `end`. Queued moves are canceled, so the latest sensor position may differ from the last applied position.
 
 Default is `'sampled'`.
 
@@ -392,22 +394,20 @@ new Draggable([pointerSensor], {
 
 Default is `true`.
 
-The click is blocked by adding a capture-phase listener on the sensor element that calls both `preventDefault()` and `stopPropagation()` on the next click event. The blocker is armed at drag **end** (so a custom function sees the whole drag) and automatically removes itself after blocking a click or when a new pointer interaction starts.
+The click is blocked by adding a capture-phase listener on the sensor element that calls both `preventDefault()` and `stopPropagation()` on the next trusted click that reaches the sensor element. The blocker is armed at drag **end** (so a custom function sees the whole drag) and automatically removes itself after blocking a click or when a new pointer interaction starts.
 
 ::: tip Wrap clickable content? The default predicate already handles it.
-A drag is "started" the moment [`startPredicate`](#startpredicate) resolves to `true`, and `preventClickOnEnd` only arms once a drag is committed. The **default** predicate ([`createDefaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate)) requires a small movement threshold before starting a drag on click-activated elements (links, buttons, etc.), so a plain tap never commits a drag and its click fires normally. On touch it uses a long-press instead. You don't need to do anything special for the common case.
+The blocker is armed only for a committed drag. A [`startPredicate`](#startpredicate) that stays pending or rejects the gesture leaves clicks alone. The **default** predicate ([`createDefaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate)) requires a small movement threshold before starting a drag on click-activated elements (links, buttons, etc.), so a plain tap never commits a drag and its click fires normally. On touch it uses a long-press instead. You don't need to do anything special for the common case.
 
 You only need a custom `startPredicate` to tune the timings or change the behavior — see [`createDefaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate) and the [start-threshold example](/examples#draggable-start-threshold):
 
 ```ts
 import { Draggable, PointerSensor, createDefaultStartPredicate } from 'dragdoll';
 
+const element = document.querySelector<HTMLElement>('.draggable')!;
 new Draggable([new PointerSensor(element)], {
   elements: () => [element],
-  // Same behavior as the default, with customized timings. Below the
-  // threshold, taps remain plain clicks (the link/button still fires),
-  // and start-offset compensation (on by default) keeps the element
-  // glued to the pointer once the drag commits.
+  // Require 5 px of movement for mouse and pen, or a 500 ms hold for touch.
   startPredicate: createDefaultStartPredicate({ distanceThreshold: 5, touchStartDelay: 500 }),
 });
 ```
@@ -416,7 +416,7 @@ new Draggable([new PointerSensor(element)], {
 
 **Features:**
 
-- Only blocks native browser-generated clicks (`e.isTrusted`). Programmatic clicks (e.g., from testing frameworks or `element.click()`) are not blocked.
+- Only blocks native browser-generated clicks (`e.isTrusted`). Untrusted events such as those from `element.click()` pass through.
 - Works with [`PointerSensor`](/pointer-sensor) only. Other sensor types that don't generate click events are unaffected.
 - Event-driven cleanup with no arbitrary timeouts.
 
@@ -440,27 +440,22 @@ Default is `true`.
 
 ```ts
 type capturePointer =
-  boolean | ((data: { draggable: Draggable; drag: DraggableDrag }) => Element | null);
+  boolean | ((data: { draggable: Draggable<S>; drag: DraggableDrag<S> }) => Element | null);
 ```
 
-Controls pointer capture when a drag is confirmed:
+When a `PointerSensor` drag starts, DragDoll can request pointer capture before moving the elements into the drag container.
 
-- `true` (default) — capture on `ownerDocument.body`.
-- `false` — no pointer capture.
-- Function — invoked once when the drag is applied; the returned element is captured. Return `null` to skip capture.
+- `true` (default) requests capture on the first item’s `ownerDocument.body`. An itemless drag has no default target.
+- `false` skips capture.
+- A function returns a custom element or `null` to skip capture.
 
-Pointer capture is enabled by default for two reasons:
-
-1. **Iframe protection** — without capture, pointer events are swallowed when the pointer moves over an iframe, which breaks the drag. Capturing on `document.body` ensures pointer events keep firing regardless of what is under the pointer.
-2. **Framework interoperability** — UI frameworks (React, Vue, etc.) may remount or move the source element in the DOM during drag (e.g. when reordering a sortable list). Capturing on a stable element prevents the drag from being cancelled by these DOM mutations.
-
-The callback form is useful when pointer events should follow a custom element rather than `document.body` — for example, a drag preview mounted to body that you want to receive `pointerenter`/`pointerleave` events on hover targets. The library tracks whichever element was captured and releases capture from the same element when the drag ends.
+A stable target helps keep events flowing across iframes or when the source DOM node moves. If the browser rejects the capture request, the drag continues without it. DragDoll releases a successful capture from the same element at drag end.
 
 ```ts
 const preview = document.createElement('div');
 
 new Draggable([pointerSensor], {
-  elements: ({ drag }) => {
+  elements: () => {
     document.body.appendChild(preview);
     return [preview];
   },
@@ -470,7 +465,7 @@ new Draggable([pointerSensor], {
 });
 ```
 
-Only applies when the active sensor is a [`PointerSensor`](/pointer-sensor) (or subclass) using pointer events. When capture is active, `pointerenter`/`pointerleave` events on other elements are suppressed per the [Pointer Events spec](https://www.w3.org/TR/pointerevents3/#dfn-pointer-capture). This does not affect DragDoll's collision detection, which is rect-based.
+Capture requires an active pointer ID. Use [`PointerSensor`](/pointer-sensor) with pointer events. When capture is active, `pointerenter`/`pointerleave` events on other elements are suppressed per the [Pointer Events spec](https://www.w3.org/TR/pointerevents3/#dfn-pointer-capture). This does not affect DragDoll's collision detection, which is rect-based.
 
 Default is `true`.
 
@@ -519,10 +514,7 @@ draggable.sensors = [...draggable.sensors, keyboardSensor];
 // Remove the pointer sensor.
 draggable.sensors = [keyboardSensor];
 
-// ❌ This will cause a TypeScript error - the array is readonly
-draggable.sensors.push(pointerSensor);
-
-// ✅ Instead, create a new array
+// The getter is readonly in TypeScript. Assign a new array to add a sensor.
 draggable.sensors = [...draggable.sensors, pointerSensor];
 ```
 
@@ -532,7 +524,7 @@ draggable.sensors = [...draggable.sensors, pointerSensor];
 ### settings
 
 ```ts
-type settings = DraggableSettings;
+type settings = DraggableSettings<S>;
 ```
 
 Current [`settings`](#settings) of the Draggable instance. Read-only.
@@ -540,7 +532,7 @@ Current [`settings`](#settings) of the Draggable instance. Read-only.
 ### drag
 
 ```ts
-type drag = DraggableDrag | null;
+type drag = DraggableDrag<S> | null;
 ```
 
 Current drag data or `null` if drag is not active.
@@ -578,7 +570,7 @@ draggable.on('start', (e) => {
 });
 ```
 
-Adds a listener to a draggable event. Returns a [listener id](#sensoreventlistenerid), which can be used to remove this specific listener. By default this will always be a symbol unless manually provided.
+Adds a listener to a draggable event. Returns a [listener id](/sensor#sensoreventlistenerid), which can be used to remove this specific listener. By default this will always be a symbol unless manually provided.
 
 Please check the [Events](#events) section for more information about the events and their payloads.
 
@@ -641,7 +633,7 @@ type stop = () => void;
 draggable.stop();
 ```
 
-Forcibly stops the draggable's current drag process.
+Ends the active drag synchronously. Calling `stop()` directly leaves [`drag.endEvent`](/draggable-drag#endevent) at `null`. A [`DndObserver`](/dnd-observer#end) reports this as a cancellation.
 
 > [!IMPORTANT]  
 > You can't call this method within the `preparestart` or `start` event listeners nor within the `onPrepareStart` or `onStart` callbacks. An error will be thrown if you try to do so. The reason for this is that the drag start process can't be interrupted during the prepare/apply phases. You can call this method before, after and between those phases though.
@@ -651,7 +643,7 @@ Forcibly stops the draggable's current drag process.
 ```ts
 type align = (instant?: boolean) => void;
 
-// Usage: update asynchronously on the next animation frame.
+// In sampled mode, align on the next frame. In immediate mode, align now.
 draggable.align();
 
 // Usage: update instantly. May cause extra reflows (jank).
@@ -683,7 +675,7 @@ This method is commonly used by:
 ### updateSettings
 
 ```ts
-type updateSettings = (options: Partial<DraggableSettings>) => void;
+type updateSettings = (options: Partial<DraggableSettings<S>>) => void;
 
 // Usage
 draggable.updateSettings({
@@ -691,7 +683,9 @@ draggable.updateSettings({
 });
 ```
 
-Updates the draggable's settings. Accepts a partial [`DraggableSettings`](#draggablesettings) object as the first argument, only the options you provide will be updated. Note that you only need to provide the options you want to change, the rest will be left as default.
+Pass a partial [`DraggableSettings`](#draggablesettings) object. Omitted settings keep their current values.
+
+Changing `startPredicate` resets pending predicate data and runs its cleanup. The sensor driving an active drag keeps its data until the drag ends. Disabling `capturePointer` releases any current capture immediately.
 
 ### use
 
@@ -732,7 +726,7 @@ Destroy the draggable. Disposes all allocated memory and removes all bound event
 ## Events
 
 > [!NOTE]
-> To minimize memory allocations, event data objects are pooled and mutated between events. Treat them as read-only and do not store them for later use. If you need to persist the data, extract the specific values you need or clone the object.
+> Each drag gets a new [`DraggableDrag`](/draggable-drag) object. Listeners for that drag share the same object. Its positions and movement data change in place, so copy the values you need for later.
 
 These are all the events that the Draggable instance can emit via the [`on`](#on) method.
 
@@ -746,7 +740,7 @@ type preparestart = (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
 
 Emitted at the end of the drag start preparation phase, just before the [`onPrepareStart`](#onpreparestart) callback is called.
 
-The start preparation phase is called during the read phase of the ticker and is intended for doing all the necessary DOM reads and computations for the drag start. You should avoid doing any DOM writes in this phase as that would cause layout thrashing.
+This is the read phase of a start. Measure the items and compute initial positions. Avoid DOM writes here. See [`sensorProcessingMode`](#sensorprocessingmode) for timing.
 
 **Parameters:**
 
@@ -764,7 +758,7 @@ type start = (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
 
 Emitted at the end of the drag start apply phase, just before the [`onStart`](#onstart) callback is called.
 
-The start apply phase is called during the write phase of the ticker and is intended for applying the initial positions to the dragged elements, applying the frozen styles and other initial setup that require writing to the DOM. You should avoid doing any DOM reads in this phase as that would cause layout thrashing.
+This is the write phase of a start. DragDoll applies the initial positions and frozen styles here. Avoid layout reads in this phase. See [`sensorProcessingMode`](#sensorprocessingmode) for timing.
 
 **Parameters:**
 
@@ -782,7 +776,7 @@ type preparemove = (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
 
 Emitted at the end of the drag move preparation phase, just before the [`onPrepareMove`](#onpreparemove) callback is called.
 
-The move preparation phase is called during the read phase of the ticker and is intended for computing the new position of the dragged elements based on the sensor data. You should avoid doing any DOM writes in this phase as that would cause layout thrashing.
+This is the read phase of a move. DragDoll computes the new position from the latest sensor data. Avoid DOM writes here. See [`sensorProcessingMode`](#sensorprocessingmode) for timing.
 
 **Parameters:**
 
@@ -800,7 +794,7 @@ type move = (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
 
 Emitted at the end of the drag move apply phase, just before the [`onMove`](#onmove) callback is called.
 
-The move apply phase is called during the write phase of the ticker and is intended for applying the new positions to the dragged elements. You should avoid doing any DOM reads in this phase as that would cause layout thrashing.
+This is the write phase of a move. DragDoll applies the new positions here. Avoid layout reads in this phase. See [`sensorProcessingMode`](#sensorprocessingmode) for timing.
 
 **Parameters:**
 
@@ -818,7 +812,7 @@ type end = (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
 
 Emitted at the end of the drag end procedure, just before the [`onEnd`](#onend) callback is called.
 
-The end procedure is called synchronously after the drag ends and is intended for doing all the necessary cleanup after the drag ends. It is not bound to any phase of the ticker and is called immediately after the drag ends.
+Cleanup and the `end` event run synchronously. The drag remains available through `onEnd`, then `draggable.drag` becomes `null`.
 
 **Parameters:**
 
@@ -844,10 +838,10 @@ Here's a list of additional exports that are available in the `dragdoll/draggabl
 ### DraggableModifierPhase
 
 ```ts
-// Import
 import { DraggableModifierPhase } from 'dragdoll/draggable';
+```
 
-// Enum (object literal)
+```ts
 const DraggableModifierPhase = {
   Start: 'start',
   Move: 'move',
@@ -858,10 +852,10 @@ const DraggableModifierPhase = {
 ### DraggableSensorProcessingMode
 
 ```ts
-// Import
 import { DraggableSensorProcessingMode } from 'dragdoll/draggable';
+```
 
-// Enum (object literal)
+```ts
 const DraggableSensorProcessingMode = {
   Immediate: 'immediate',
   Sampled: 'sampled',
@@ -871,10 +865,10 @@ const DraggableSensorProcessingMode = {
 ### DraggableApplyPositionPhase
 
 ```ts
-// Import
 import { DraggableApplyPositionPhase } from 'dragdoll/draggable';
+```
 
-// Enum (object literal)
+```ts
 const DraggableApplyPositionPhase = {
   Start: 'start',
   StartAlign: 'start-align',
@@ -888,10 +882,10 @@ const DraggableApplyPositionPhase = {
 ### DraggableEventType
 
 ```ts
-// Import
 import { DraggableEventType } from 'dragdoll/draggable';
+```
 
-// Enum (object literal)
+```ts
 const DraggableEventType = {
   PrepareStart: 'preparestart',
   Start: 'start',
@@ -905,11 +899,11 @@ const DraggableEventType = {
 ### DraggableDefaultSettings
 
 ```ts
-// Import
 import { DraggableDefaultSettings } from 'dragdoll/draggable';
+```
 
-// Constant
-const DraggableDefaultSettings: DraggableSettings<any>;
+```ts
+declare const DraggableDefaultSettings: DraggableSettings<any>;
 ```
 
 ## Types
@@ -917,10 +911,10 @@ const DraggableDefaultSettings: DraggableSettings<any>;
 ### DragContainer
 
 ```ts
-// Import
 import type { DragContainer } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DragContainer = HTMLElement | ShadowRoot;
 ```
 
@@ -929,60 +923,60 @@ A literal DOM container accepted by [`container`](#container). See [Shadow DOM](
 ### DraggableId
 
 ```ts
-// Import
 import type { DraggableId } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableId = string | number | symbol;
 ```
 
 ### DraggableDndGroup
 
 ```ts
-// Import
 import type { DraggableDndGroup } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableDndGroup = string | number | symbol;
 ```
 
 ### DraggableModifierPhase
 
 ```ts
-// Import
 import type { DraggableModifierPhase } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableModifierPhase = 'start' | 'move' | 'end';
 ```
 
 ### DraggableSensorProcessingMode
 
 ```ts
-// Import
 import type { DraggableSensorProcessingMode } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableSensorProcessingMode = 'sampled' | 'immediate';
 ```
 
 ### DraggableApplyPositionPhase
 
 ```ts
-// Import
 import type { DraggableApplyPositionPhase } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableApplyPositionPhase = 'start' | 'start-align' | 'move' | 'align' | 'end' | 'end-align';
 ```
 
 ### DraggableModifierData
 
 ```ts
-// Import
 import type { DraggableModifierData } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableModifierData<S extends Sensor> = {
   draggable: Draggable<S>;
   drag: DraggableDrag<S>;
@@ -994,10 +988,10 @@ type DraggableModifierData<S extends Sensor> = {
 ### DraggableModifier
 
 ```ts
-// Import
 import type { DraggableModifier } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableModifier<S extends Sensor> = (
   change: { x: number; y: number },
   data: DraggableModifierData<S>,
@@ -1007,10 +1001,10 @@ type DraggableModifier<S extends Sensor> = (
 ### DraggableSettings
 
 ```ts
-// Import
 import type { DraggableSettings } from 'dragdoll/draggable';
+```
 
-// Interface
+```ts
 export interface DraggableSettings<S extends Sensor> {
   container:
     | DragContainer
@@ -1066,10 +1060,10 @@ export interface DraggableSettings<S extends Sensor> {
 ### DraggableOptions
 
 ```ts
-// Import
 import type { DraggableOptions } from 'dragdoll/draggable';
+```
 
-// Interface
+```ts
 export interface DraggableOptions<S extends Sensor> extends Partial<DraggableSettings<S>> {
   id?: DraggableId;
 }
@@ -1078,10 +1072,10 @@ export interface DraggableOptions<S extends Sensor> extends Partial<DraggableSet
 ### DraggablePlugin
 
 ```ts
-// Import
 import type { DraggablePlugin } from 'dragdoll/draggable';
+```
 
-// Interface
+```ts
 interface DraggablePlugin {
   name: string;
   version: string;
@@ -1091,30 +1085,30 @@ interface DraggablePlugin {
 ### DraggablePluginMap
 
 ```ts
-// Import
 import type { DraggablePluginMap } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggablePluginMap = Record<string, DraggablePlugin | undefined>;
 ```
 
 ### DraggableEventType
 
 ```ts
-// Import
 import type { DraggableEventType } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableEventType = 'preparestart' | 'start' | 'preparemove' | 'move' | 'end' | 'destroy';
 ```
 
 ### DraggableEventCallbacks
 
 ```ts
-// Import
 import type { DraggableEventCallbacks } from 'dragdoll/draggable';
+```
 
-// Interface
+```ts
 interface DraggableEventCallbacks<S extends Sensor> {
   [DraggableEventType.PrepareStart]: (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
   [DraggableEventType.Start]: (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
@@ -1128,10 +1122,10 @@ interface DraggableEventCallbacks<S extends Sensor> {
 ### DraggableEventCallback
 
 ```ts
-// Import
 import type { DraggableEventCallback } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableEventCallback<
   S extends Sensor = Sensor,
   K extends keyof DraggableEventCallbacks<S> = keyof DraggableEventCallbacks<S>,
