@@ -1,10 +1,5 @@
 /** @jsxImportSource solid-js */
-import {
-  createTouchDelayPredicate,
-  DraggableModifier,
-  PointerSensor,
-  startOffsetModifier,
-} from 'dragdoll';
+import { createDefaultStartPredicate } from 'dragdoll';
 import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
 import { render } from 'solid-js/web';
 
@@ -14,8 +9,9 @@ function DraggableCard() {
 
   const draggable = useDraggable([pointerSensor], {
     elements: () => (element ? [element] : []),
-    startPredicate: createTouchDelayPredicate({ touchDelay: 1000 }),
-    positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
+    // Customize the touch long-press delay (default 250ms). Start-offset
+    // compensation is on by default, so no position modifier is needed.
+    startPredicate: createDefaultStartPredicate({ touchStartDelay: 1000 }),
   });
   const drag = useDraggableDrag(draggable);
 

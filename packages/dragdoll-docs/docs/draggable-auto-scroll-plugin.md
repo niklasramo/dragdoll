@@ -70,11 +70,7 @@ Using the AutoScroll plugin is very simple:
 ```ts
 import { autoScrollPlugin } from 'dragdoll/draggable/plugins/auto-scroll';
 
-draggable.use(
-  autoScrollPlugin({
-    /* Provide options here... */
-  }),
-);
+draggable.use(autoScrollPlugin({/* Provide options here... */}));
 ```
 
 You can read and update the plugin's settings anytime you want.
@@ -293,8 +289,7 @@ interface DraggableAutoScrollSettings<S extends Sensor> {
   smoothStop: boolean;
   getPosition: ((draggable: Draggable<S>) => { x: number; y: number }) | null;
   getClientRect:
-    | ((draggable: Draggable<S>) => { x: number; y: number; width: number; height: number })
-    | null;
+    ((draggable: Draggable<S>) => { x: number; y: number; width: number; height: number }) | null;
   onStart: AutoScrollItemEventCallback | null;
   onStop: AutoScrollItemEventCallback | null;
 }

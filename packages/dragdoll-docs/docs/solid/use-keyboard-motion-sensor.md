@@ -53,6 +53,8 @@ type settings = MaybeAccessor<Partial<KeyboardMotionSensorSettings<E>> | undefin
 
 Configuration settings for the keyboard motion sensor. See core [KeyboardMotionSensor settings](/keyboard-motion-sensor#settings) for all available settings. You can pass a plain object or an accessor function that returns one.
 
+Changing settings updates the current sensor. Omitting an option or returning `undefined` for it restores the sensor default.
+
 Since Solid components run their setup code only once, there is no need to memoize settings. If you need reactive settings, pass an accessor function (e.g. `() => ({ ...mySignalSettings() })`).
 
 To listen for sensor events (`start`, `move`, `cancel`, `end`, `destroy`, `tick`), use the [`useSensorCallback`](/solid/use-sensor-callback) hook:
@@ -81,7 +83,7 @@ useSensorCallback(keyboardMotionSensor, 'tick', (e) => {
 ```
 
 > [!IMPORTANT]
-> Callbacks do not need special handling. The hook stores a reference to the latest callback internally.
+> Callbacks do not need memoization. The hook stores a reference to the latest callback internally.
 
 - Optional.
 - Default: `{}`.

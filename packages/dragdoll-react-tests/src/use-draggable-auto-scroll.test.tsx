@@ -8,7 +8,7 @@ import { createTestElement } from './utils/create-test-element.js';
 describe('useDraggableAutoScroll', () => {
   let testEl: HTMLElement;
   let sensor: PointerSensor;
-  let draggable: Draggable;
+  let draggable: Draggable<PointerSensor>;
 
   beforeEach(() => {
     testEl = createTestElement();
@@ -24,19 +24,19 @@ describe('useDraggableAutoScroll', () => {
 
   it('should register autoscroll plugin on draggable', async () => {
     await renderHook(() => useDraggableAutoScroll(draggable));
-    expect(draggable.plugins.autoscroll).toBeTruthy();
+    expect(draggable.plugins).toHaveProperty('autoscroll');
   });
 
   it('should not register plugin twice on re-render', async () => {
-    const { rerender } = await renderHook(() => useDraggableAutoScroll(draggable));
+    const { result, rerender } = await renderHook(() => useDraggableAutoScroll(draggable));
 
-    const plugin = draggable.plugins.autoscroll;
+    const plugin = result.current!.plugins.autoscroll;
     expect(plugin).toBeTruthy();
 
     await rerender({});
 
     // Same plugin instance should remain.
-    expect(draggable.plugins.autoscroll).toBe(plugin);
+    expect(result.current!.plugins.autoscroll).toBe(plugin);
   });
 
   it('should handle null draggable', async () => {
@@ -51,34 +51,34 @@ describe('useDraggableAutoScroll', () => {
   });
 
   it('should call updateSettings when settings change after registration', async () => {
-    const { rerender } = await renderHook(
+    const { result, rerender } = await renderHook(
       ({ settings }) => useDraggableAutoScroll(draggable, settings),
-      { initialProps: { settings: { speed: 10 } as any } },
+      { initialProps: { settings: { speed: 10 } } },
     );
 
-    const plugin = draggable.plugins.autoscroll as any;
+    const plugin = result.current!.plugins.autoscroll;
     expect(plugin).toBeTruthy();
 
     const updateSpy = vi.spyOn(plugin, 'updateSettings');
 
-    await rerender({ settings: { speed: 20 } as any });
+    await rerender({ settings: { speed: 20 } });
 
     expect(updateSpy).toHaveBeenCalled();
   });
 
   it('should not call updateSettings when settings are deeply equal', async () => {
-    const { rerender } = await renderHook(
+    const { result, rerender } = await renderHook(
       ({ settings }) => useDraggableAutoScroll(draggable, settings),
-      { initialProps: { settings: undefined as any } },
+      { initialProps: { settings: undefined } },
     );
 
-    const plugin = draggable.plugins.autoscroll as any;
+    const plugin = result.current!.plugins.autoscroll;
     expect(plugin).toBeTruthy();
 
     const updateSpy = vi.spyOn(plugin, 'updateSettings');
 
     // Rerender with undefined again — deeply equal.
-    await rerender({ settings: undefined as any });
+    await rerender({ settings: undefined });
 
     expect(updateSpy).not.toHaveBeenCalled();
   });

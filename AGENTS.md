@@ -55,3 +55,4 @@ Read these docs before starting work on related areas:
 - [Testing](docs/testing.md) — how to run tests, test infrastructure, and known issues.
 - [Performance Patterns](docs/performance-patterns.md) — 11 patterns actively used in the codebase (pooling, caching, phase batching, etc.). **Read this before writing any library code.**
 - [Transform Handling](docs/transform-handling.md) — how dragged elements stay in sync with the pointer across nested CSS transforms (matrix math pipeline, caching, 3D limitations).
+- [Shadow DOM](docs/shadow-dom.md) — flat-tree traversal, literal container ownership, root-scoped listeners, support guarantees, and intentional gaps.

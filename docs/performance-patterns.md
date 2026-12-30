@@ -191,6 +191,8 @@ class DraggableDragItem {
 
 ### 8. Read / Write Phase Batching via `ticker`
 
+During drag preparation, read clipping ancestors from the proposed drag container. The element is still in its source parent until the write phase. When gathering shadow roots for scroll listeners, share a visited set across the batch so items in the same subtree walk their common ancestors only once.
+
 **Rule:** All DOM reads should happen in `tickerPhases.read` and all DOM writes in `tickerPhases.write`. **Avoid interleaving reads and writes** — this causes forced synchronous layouts (layout thrashing).
 
 **Exception:** Sometimes a forced reflow is intentional and necessary. For example, after reparenting elements back to their original container at drag end, a `getBoundingClientRect()` call is required to measure where the element actually landed so the alignment can be corrected. In those cases, batch all DOM writes first (in separate loops), then do all DOM reads (in a separate loop), then apply the resulting writes. The key is: **separate read loops from write loops**, even when you can't avoid the reflow entirely.
@@ -241,6 +243,29 @@ ticker.on(tickerPhases.write, this._onWritePhase, this._listenerId);
 ticker.off(tickerPhases.read, this._listenerId);
 ticker.off(tickerPhases.write, this._listenerId);
 ```
+
+#### Collision rectangle ownership
+
+The collision pipeline uses authoritative rectangle caches so collision reads do not depend on DOM writes landing first:
+
+- `DraggableDragItem` measures its element once during drag start and stores a plain mutable `clientRect`.
+- During the ticker read phase, `Draggable._applyModifiers()` updates both the item's position and the cached rectangle's `x`/`y` values arithmetically. The `preparemove` event then lets DndObserver compute collisions from that updated cache before the write phase applies the element transform.
+- Scroll alignment may measure the element to detect visual drift, but it adjusts `alignmentOffset`; it does not replace the authoritative cached position.
+- Each `Droppable` owns a cached rectangle. DndObserver refreshes droppable caches at the beginning of a drag process and on observed scroll events. Layout-driven changes outside those events require an explicit `droppable.updateClientRect()` or `dndObserver.updateDroppableClientRects()` call.
+
+The default `Draggable.getClientRect()` callback returns the first item's cached rectangle, so repeated queries are property lookups rather than layout reads. Custom `computeClientRect` callbacks must preserve this invariant: return cached, precomputed, or arithmetic data and never call `getBoundingClientRect()` from the collision hot path.
+
+#### Shadow DOM discovery and listeners
+
+Flat-tree ancestry is discovered during drag/observer setup and supported invalidation paths, never
+because an ordinary move frame ran. Keep literal DOM ownership (`HTMLElement | ShadowRoot`)
+separate from the coordinate element used for matrices and offsets. This preserves exact
+restoration while allowing shared coordinate elements to hit the existing caches.
+
+Root scroll listeners are deduplicated with `Set<ShadowRoot>` and `Set<Window>` collections. Setup
+is linear in items, ancestor depth, and distinct roots; listener count is O(distinct roots). Do not
+add per-item listeners, a global root registry, `slotchange` observers, or mutation observers unless
+profiling and a new support contract justify their ongoing cost.
 
 ---
 

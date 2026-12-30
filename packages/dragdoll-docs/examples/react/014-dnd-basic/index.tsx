@@ -1,4 +1,9 @@
 import {
+  createDefaultStartPredicate,
+  type KeyboardMotionSensor,
+  type PointerSensor,
+} from 'dragdoll';
+import {
   DndObserverContext,
   useDndObserver,
   useDraggable,
@@ -9,6 +14,12 @@ import {
 } from 'dragdoll-react';
 import { memo, RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling working and stops the browser from cancelling the drag when it would
+// otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
 
 const DraggableCardMemo = memo(function DraggableCard({
   zIndexRef,
@@ -23,7 +34,9 @@ const DraggableCardMemo = memo(function DraggableCard({
   const draggableSettings = useMemo(
     () => ({
       elements: () => (elementRef.current ? [elementRef.current] : []),
-      startPredicate: () => !elementRef.current?.classList.contains('dragging'),
+      // Don't re-start while already dragging; otherwise defer to the default.
+      startPredicate: (data: Parameters<typeof defaultPredicate>[0]) =>
+        elementRef.current?.classList.contains('dragging') ? false : defaultPredicate(data),
       onStart: () => {
         setZIndex(++zIndexRef.current);
       },

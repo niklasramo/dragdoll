@@ -29,11 +29,11 @@ function App() {
   // Create a new DndObserver instance, and add some event listeners if you
   // wish.
   const dndObserver = useDndObserver({
-    onEnter: ({ draggable, droppable }) => {
-      console.log('Draggable entered droppable', { draggable, droppable });
+    onEnter: ({ draggable, addedContacts }) => {
+      for (const target of addedContacts) console.log(draggable.id, 'entered', target.id);
     },
-    onLeave: ({ draggable, droppable }) => {
-      console.log('Draggable left droppable', { draggable, droppable });
+    onLeave: ({ draggable, removedContacts }) => {
+      for (const target of removedContacts) console.log(draggable.id, 'left', target.id);
     },
   });
 

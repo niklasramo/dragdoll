@@ -25,7 +25,7 @@ export function DragPreview({ draggable, children }: DragPreviewProps) {
   }
 
   const { draggable: activeDraggable, sources, proxies, exiting, done } = result;
-  const items = activeDraggable.drag?.items;
+  const items = exiting ? null : activeDraggable.drag?.items;
 
   return (
     <>

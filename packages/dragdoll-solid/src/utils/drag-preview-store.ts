@@ -20,6 +20,8 @@ function notify() {
 
 export const dragPreviewStore = {
   add(draggable: AnyDraggable, sources: SourceElements, proxies: readonly HTMLElement[]) {
+    // Finish any previous exit before its timeout can remove the new entry.
+    activeDraggables.get(draggable)?.done();
     activeDraggables = new Map(activeDraggables);
     activeDraggables.set(draggable, { sources, proxies, exiting: false, done: NOOP });
     notify();

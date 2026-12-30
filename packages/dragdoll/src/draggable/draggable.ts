@@ -10,8 +10,14 @@ import { isMatrixWarped } from '../utils/is-matrix-warped.js';
 import { moveBefore } from '../utils/move-before.js';
 import { resetMatrix } from '../utils/reset-matrix.js';
 import { roundNumber } from '../utils/round-number.js';
+import { addShadowRoots } from '../utils/shadow-dom.js';
+import { lockShadowRootSelection } from '../utils/shadow-root-selection-lock.js';
+import { lockTextSelection } from '../utils/text-selection-lock.js';
+import { defaultStartPredicate } from './helpers/create-default-start-predicate.js';
+import { startOffsetModifier } from './modifiers/start-offset-modifier.js';
 import { DraggableDrag } from './draggable-drag.js';
 import { DraggableDragItem } from './draggable-drag-item.js';
+import { InvalidDragItemError } from './invalid-drag-item-error.js';
 
 const SCROLL_LISTENER_OPTIONS = { capture: true, passive: true };
 
@@ -20,6 +26,54 @@ const POSITION_CHANGE = { x: 0, y: 0 };
 const ELEMENT_MATRIX = IS_BROWSER ? new DOMMatrix() : null;
 
 const TEMP_MATRIX = IS_BROWSER ? new DOMMatrix() : null;
+
+// Resolve the document a drag lives in, for document-scoped side effects (e.g.
+// the text-selection lock). Prefer the dragged element's document; fall back to
+// the sensor's element document (covers drags with no items) and finally the
+// ambient document. Duck-typed (no `instanceof`) so it stays correct across
+// realms — an iframe-hosted Element or Window comes from a different global.
+function resolveDragDocument(drag: DraggableDrag<Sensor>): Document {
+  const itemDoc = drag.items[0]?.element?.ownerDocument;
+  if (itemDoc) return itemDoc;
+  // An Element (any realm) exposes `ownerDocument`; a Window exposes `document`.
+  const sensorElement = (
+    drag.sensor as {
+      element?: { ownerDocument?: Document; document?: Document } | null;
+    }
+  ).element;
+  return sensorElement?.ownerDocument ?? sensorElement?.document ?? document;
+}
+
+function restoreItems(items: DraggableDragItem[]): void {
+  let remaining: Map<Node, DraggableDragItem> | undefined;
+  for (const item of items) {
+    if (item.elementContainer === item.dragContainer) continue;
+    remaining ??= new Map();
+    remaining.set(item.element, item);
+  }
+  if (!remaining) return;
+
+  // Restore adjacent items from right to left so each nextSibling is
+  // already in place. Removing entries as we go visits each item once.
+  const pending: DraggableDragItem[] = [];
+  for (const startItem of remaining.values()) {
+    let item: DraggableDragItem | undefined = startItem;
+    while (item) {
+      pending.push(item);
+      remaining.delete(item.element);
+      const sibling: ChildNode | null = item['_nextSibling'];
+      item = sibling ? remaining.get(sibling) : undefined;
+    }
+
+    while (pending.length) {
+      const current = pending.pop()!;
+      const parent = current.elementContainer;
+      if (!parent.isConnected) continue;
+      const sibling = current['_nextSibling'];
+      moveBefore(parent, current.element, sibling?.parentNode === parent ? sibling : null);
+    }
+  }
+}
 
 enum DragStartPhase {
   None = 0,
@@ -36,11 +90,23 @@ enum DraggableStartPredicateState {
   Rejected = 2,
 }
 
+/**
+ * Per-sensor scratch object handed to `startPredicate` on every event. The
+ * Draggable creates a fresh object per sensor and resets it (replacing it with a
+ * new object, after invoking the optional `onReset` callback) on every transition
+ * back to a pending/rejected predicate state and when the sensor is unbound — so
+ * a start predicate can cache per-gesture data and register teardown without
+ * managing its own per-sensor state or lifecycle.
+ */
+export type DraggablePredicateData = { onReset?: () => void; [key: PropertyKey]: unknown };
+
 export type AnyDraggable = Draggable<any, any>;
 
 export type DraggableId = string | number | symbol;
 
 export type DraggableDndGroup = string | number | symbol;
+
+export type DragContainer = HTMLElement | ShadowRoot;
 
 export const DraggableModifierPhase = {
   Start: 'start',
@@ -85,17 +151,18 @@ export type DraggableModifier<S extends Sensor> = (
 
 export interface DraggableSettings<S extends Sensor> {
   container:
-    | HTMLElement
+    | DragContainer
     | null
     | ((data: {
         draggable: Draggable<S>;
         drag: DraggableDrag<S>;
         element: HTMLElement | SVGSVGElement;
-      }) => HTMLElement | null);
+      }) => DragContainer | null);
   startPredicate: (data: {
     draggable: Draggable<S>;
     sensor: S;
     event: S['_events_type']['start'] | S['_events_type']['move'];
+    predicateData: DraggablePredicateData;
   }) => boolean | undefined;
   elements: (data: {
     draggable: Draggable<S>;
@@ -120,25 +187,40 @@ export interface DraggableSettings<S extends Sensor> {
   }) => Readonly<Rect> | null;
   sensorProcessingMode?: DraggableSensorProcessingMode;
   dndGroups?: Set<DraggableDndGroup>;
-  preventClickOnEnd?: boolean;
+  // Suppress the click that fires after a (pointer) drag ends. `true` (the
+  // default) suppresses it whenever a drag was committed; `false` never does. A
+  // function receives the drag data at drag end and returns whether to suppress,
+  // for custom logic (e.g. only when the pointer actually moved).
+  preventClickOnEnd?:
+    boolean | ((data: { draggable: Draggable<S>; drag: DraggableDrag<S> }) => boolean);
   preventTextSelection?: boolean;
-  // If true (default), captures the pointer on
-  // ownerDocument.body when a drag is confirmed. This
-  // provides two key benefits:
+  // Controls pointer capture when a drag is confirmed. Only
+  // applies when the active sensor is a PointerSensor (or a
+  // subclass) using pointer events. When capture is active,
+  // pointerenter/pointerleave events on other elements are
+  // suppressed per the Pointer Events spec.
+  //
+  // Pointer capture provides two key benefits:
   //
   // 1. Iframe protection -- pointer events keep firing even
   //    when the pointer moves over iframes, which would
   //    otherwise swallow the events.
   // 2. Framework interoperability -- UI frameworks (React,
   //    Vue, etc.) may remount or move the source element
-  //    during drag (e.g. list reordering). Capturing on
-  //    document.body prevents accidental drag cancellation.
+  //    during drag (e.g. list reordering). Capturing on a
+  //    stable element prevents accidental drag cancellation.
   //
-  // Only applies when the active sensor is a PointerSensor
-  // (or a subclass) using pointer events. When capture is
-  // active, pointerenter/pointerleave events on other
-  // elements are suppressed per the Pointer Events spec.
-  capturePointer?: boolean;
+  // Accepted values:
+  //
+  // - `true` (default): capture on the first item's
+  //   `ownerDocument.body`.
+  // - `false`: no capture.
+  // - Function: invoked once when the drag is applied; the
+  //   returned element is captured. Return `null` to skip
+  //   capture. Useful when pointer events should follow a
+  //   custom element (e.g. a drag preview mounted to body).
+  capturePointer?:
+    boolean | ((data: { draggable: Draggable<S>; drag: DraggableDrag<S> }) => Element | null);
   onPrepareStart?: (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
   onStart?: (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
   onPrepareMove?: (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
@@ -185,7 +267,7 @@ export type DraggableEventCallback<
 
 export const DraggableDefaultSettings: DraggableSettings<any> = {
   container: null,
-  startPredicate: () => true,
+  startPredicate: defaultStartPredicate,
   elements: () => null,
   frozenStyles: () => null,
   applyPosition: ({ item, phase }) => {
@@ -269,9 +351,9 @@ export const DraggableDefaultSettings: DraggableSettings<any> = {
     item.element.style.transform = `${ELEMENT_MATRIX!}`;
   },
   computeClientRect: ({ drag }) => {
-    return drag.items[0].clientRect || null;
+    return drag.items[0]?.clientRect ?? null;
   },
-  positionModifiers: [],
+  positionModifiers: [startOffsetModifier],
   sensorProcessingMode: DraggableSensorProcessingMode.Sampled,
   dndGroups: undefined,
   preventClickOnEnd: true,
@@ -295,6 +377,7 @@ export class Draggable<
     {
       predicateState: DraggableStartPredicateState;
       predicateEvent: S['_events_type']['start'] | S['_events_type']['move'] | null;
+      predicateData: DraggablePredicateData;
       onMove: (e: Parameters<Draggable<S, P>['_onMove']>[0]) => void;
       onEnd: (e: Parameters<Draggable<S, P>['_onEnd']>[0]) => void;
     }
@@ -307,7 +390,11 @@ export class Draggable<
   protected _moveId: symbol;
   protected _alignId: symbol;
   protected _modifierData: DraggableModifierData<S>;
-  protected _selectionChangeHandler: (() => void) | null = null;
+  protected _releaseTextSelection: (() => void) | null = null;
+
+  protected _scrollRoots: Set<ShadowRoot> = new Set();
+
+  protected _scrollWindow: Window | null = null;
 
   protected _pointerCaptureTarget: Element | null = null;
 
@@ -339,7 +426,6 @@ export class Draggable<
     this._onMove = this._onMove.bind(this);
     this._onScroll = this._onScroll.bind(this);
     this._onEnd = this._onEnd.bind(this);
-    this._prepareStart = this._prepareStart.bind(this);
     this._applyStart = this._applyStart.bind(this);
     this._prepareMove = this._prepareMove.bind(this);
     this._applyMove = this._applyMove.bind(this);
@@ -393,6 +479,7 @@ export class Draggable<
     this._sensorData.set(sensor, {
       predicateState: DraggableStartPredicateState.Pending,
       predicateEvent: null,
+      predicateData: {},
       onMove: (e) => this._onMove(e, sensor),
       onEnd: (e) => this._onEnd(e, sensor),
     });
@@ -413,7 +500,17 @@ export class Draggable<
     sensor.off(SensorEventType.Cancel, onEnd);
     sensor.off(SensorEventType.End, onEnd);
 
+    this._resetPredicateData(sensorData);
     this._sensorData.delete(sensor);
+  }
+
+  // Invoke a start predicate's optional teardown and replace the sensor's
+  // predicate data with a fresh object. Called on every transition back to a
+  // pending/rejected predicate state and on unbind — never while a drag stays
+  // resolved (the resolving sensor's teardown defers to drag end).
+  protected _resetPredicateData(sensorData: { predicateData: DraggablePredicateData }) {
+    sensorData.predicateData.onReset?.();
+    sensorData.predicateData = {};
   }
 
   protected _parseSettings(
@@ -476,23 +573,7 @@ export class Draggable<
 
     switch (sensorData.predicateState) {
       case DraggableStartPredicateState.Pending: {
-        sensorData.predicateEvent = e;
-
-        // Check if drag should start.
-        const shouldStart = this.settings.startPredicate({
-          draggable: this,
-          sensor,
-          event: e,
-        });
-
-        // Resolve procedure (start move process).
-        if (shouldStart === true) {
-          this.resolveStartPredicate(sensor);
-        }
-        // Reject procedure.
-        else if (shouldStart === false) {
-          this.rejectStartPredicate(sensor);
-        }
+        this.evaluateStartPredicate(sensor, e);
         break;
       }
       case DraggableStartPredicateState.Resolved: {
@@ -516,6 +597,33 @@ export class Draggable<
     this.align();
   }
 
+  protected _bindScrollListeners(drag: DraggableDrag<S>) {
+    const roots = this._scrollRoots;
+    const visited = new Set<Element>();
+
+    for (const item of drag.items) {
+      addShadowRoots(item.element, roots, visited);
+      if (item.dragContainer !== item.elementContainer) {
+        addShadowRoots(item.dragContainer, roots, visited);
+      }
+    }
+
+    this._scrollWindow = resolveDragDocument(drag).defaultView;
+    this._scrollWindow?.addEventListener('scroll', this._onScroll, SCROLL_LISTENER_OPTIONS);
+    roots.forEach((root) => {
+      root.addEventListener('scroll', this._onScroll, SCROLL_LISTENER_OPTIONS);
+    });
+  }
+
+  protected _unbindScrollListeners() {
+    this._scrollWindow?.removeEventListener('scroll', this._onScroll, SCROLL_LISTENER_OPTIONS);
+    this._scrollWindow = null;
+    this._scrollRoots.forEach((root) => {
+      root.removeEventListener('scroll', this._onScroll, SCROLL_LISTENER_OPTIONS);
+    });
+    this._scrollRoots.clear();
+  }
+
   protected _onEnd(e: S['_events_type']['end'] | S['_events_type']['cancel'], sensor: S) {
     const sensorData = this._sensorData.get(sensor);
     if (!sensorData) return;
@@ -525,9 +633,12 @@ export class Draggable<
     if (!this.drag) {
       sensorData.predicateState = DraggableStartPredicateState.Pending;
       sensorData.predicateEvent = null;
+      this._resetPredicateData(sensorData);
     }
     // Otherwise, if drag is active AND the sensor is the one that triggered the
-    // drag process, let's reset all sensors' start predicate states.
+    // drag process, let's reset all sensors' start predicate states. The
+    // predicate-data teardown (including the resolving sensor's deferred
+    // teardown) happens in `stop()` below, the single drag-end chokepoint.
     else if (sensorData.predicateState === DraggableStartPredicateState.Resolved) {
       (this.drag as Writeable<typeof this.drag>).endEvent = { ...e };
       this._sensorData.forEach((data) => {
@@ -538,26 +649,52 @@ export class Draggable<
     }
   }
 
-  protected _prepareStart() {
+  protected _cancelTicks() {
+    ticker.off(tickerPhases.read, this._startId);
+    ticker.off(tickerPhases.write, this._startId);
+    ticker.off(tickerPhases.read, this._moveId);
+    ticker.off(tickerPhases.write, this._moveId);
+    ticker.off(tickerPhases.read, this._alignId);
+    ticker.off(tickerPhases.write, this._alignId);
+  }
+
+  protected _prepareStartOnTick = () => this._prepareStart();
+
+  protected _prepareStart(immediate = false) {
     const drag = this.drag;
     if (!drag || this._startPhase !== DragStartPhase.Init) return;
 
     // Update start phase.
     this._startPhase = DragStartPhase.Prepare;
 
-    // Get elements that we'll need to move with the drag.
-    // NB: It is okay if there are no elements and thus no items. The drag
-    // process will process as usual, but no elements will be moved.
-    const elements =
-      this.settings.elements({
-        draggable: this,
-        drag,
-      }) || [];
+    try {
+      // The preview hooks validate the container while resolving elements.
+      const elements = this.settings.elements({ draggable: this, drag }) || [];
+      (drag as Writeable<typeof drag>).items = elements.map(
+        (element) => new DraggableDragItem(element, this),
+      );
+    } catch (error) {
+      if (!(error instanceof InvalidDragItemError)) throw error;
 
-    // Create drag items.
-    (drag as Writeable<typeof drag>).items = elements.map((element) => {
-      return new DraggableDragItem(element, this);
-    });
+      // Validation failed before any start events or reparenting.
+      this._cancelTicks();
+      this._startPhase = DragStartPhase.None;
+      (this as Writeable<this>).drag = null;
+      this._sensorData.forEach((data) => {
+        data.predicateState =
+          data.predicateState === DraggableStartPredicateState.Resolved
+            ? DraggableStartPredicateState.Rejected
+            : DraggableStartPredicateState.Pending;
+        this._resetPredicateData(data);
+      });
+
+      drag['_onStartResolved']?.(false);
+
+      // Throwing from a scheduled start would abort the shared frame.
+      if (immediate) throw error;
+      window.reportError(error);
+      return;
+    }
 
     // Apply modifiers for the start phase.
     this._applyModifiers(DraggableModifierPhase.Start, 0, 0);
@@ -568,7 +705,6 @@ export class Draggable<
     // Call onPrepareStart callback.
     this.settings.onPrepareStart?.(drag, this);
 
-    // Update start phase.
     this._startPhase = DragStartPhase.FinishPrepare;
   }
 
@@ -579,33 +715,28 @@ export class Draggable<
     // Update start phase.
     this._startPhase = DragStartPhase.Apply;
 
-    // Prevent click events after drag ends if enabled and sensor supports it.
-    if (this.settings.preventClickOnEnd) {
-      const sensor = drag.sensor;
-      if ('preventClickOnEnd' in sensor && typeof sensor.preventClickOnEnd === 'function') {
-        sensor.preventClickOnEnd();
-      }
-    }
+    // NB: The click-after-drag suppression (`preventClickOnEnd`) is armed in
+    // `stop()`, not here — a custom function depends on what happened during the
+    // drag, which is only known at drag end, and `stop()` runs synchronously on
+    // pointerup, before the native click, so the capture-phase blocker still
+    // installs in time.
 
-    // Prevent text selection during drag if enabled.
-    if (this.settings.preventTextSelection) {
-      const doc = drag.items[0]?.element?.ownerDocument ?? document;
-      doc.getSelection()?.removeAllRanges();
-      this._selectionChangeHandler = () => doc.getSelection()?.removeAllRanges();
-      doc.addEventListener('selectionchange', this._selectionChangeHandler);
-    }
-
-    // Capture the pointer on the document body if the sensor is a
-    // PointerSensor (or subclass). This prevents iframes from swallowing
-    // events and keeps the drag alive if the source element is moved in DOM.
+    // Capture the pointer if the sensor is a PointerSensor (or
+    // subclass). Default target is the document body; a callback
+    // can return a custom element (or `null` to skip).
     if (this.settings.capturePointer) {
       const sensor = drag.sensor;
       if (sensor instanceof PointerSensor && sensor.drag) {
-        const body = drag.items[0]?.element?.ownerDocument?.body;
-        if (body) {
+        let target: Element | null = null;
+        if (typeof this.settings.capturePointer === 'function') {
+          target = this.settings.capturePointer({ draggable: this, drag });
+        } else {
+          target = drag.items[0]?.element?.ownerDocument?.body ?? null;
+        }
+        if (target) {
           try {
-            body.setPointerCapture(sensor.drag.pointerId);
-            this._pointerCaptureTarget = body;
+            target.setPointerCapture(sensor.drag.pointerId);
+            this._pointerCaptureTarget = target;
             this._pointerCaptureId = sensor.drag.pointerId;
           } catch {
             // Silently ignore if capture fails (e.g., invalid pointer id).
@@ -613,6 +744,8 @@ export class Draggable<
         }
       }
     }
+
+    this._bindScrollListeners(drag);
 
     for (const item of drag.items) {
       // Append element within the container element if such is provided.
@@ -653,8 +786,8 @@ export class Draggable<
       const rect = item.element.getBoundingClientRect();
       const { alignmentOffset } = item;
 
-      // Round the align diff to nearest 3rd decimal to avoid applying it if the
-      // value is so small that it's not visible.
+      // Round the align diff to nearest 3rd decimal to avoid applying it if
+      // the value is so small that it's not visible.
       alignmentOffset.x += roundNumber(item.clientRect.x - rect.x, 3);
       alignmentOffset.y += roundNumber(item.clientRect.y - rect.y, 3);
     }
@@ -672,8 +805,29 @@ export class Draggable<
       }
     }
 
-    // Bind scroll listeners.
-    window.addEventListener('scroll', this._onScroll, SCROLL_LISTENER_OPTIONS);
+    // Suppress native text selection document-wide for the duration of the
+    // committed drag. Only acquire the lock while the drag is still live
+    // because `stop()` can finish a pending start after marking it ended. The
+    // default predicate also holds a lock for the gesture; ref-counting
+    // composes the two cleanly.
+    if (this.settings.preventTextSelection && !drag.isEnded) {
+      this._releaseTextSelection?.();
+      const releases: (() => void)[] = [lockTextSelection(resolveDragDocument(drag))];
+      this._scrollRoots.forEach((root) => {
+        const release = lockShadowRootSelection(root);
+        if (release) releases.push(release);
+      });
+      this._releaseTextSelection = () => {
+        for (const release of releases) release();
+      };
+    }
+
+    // Mount preview content after the items have been measured and moved.
+    const onStartResolved = drag['_onStartResolved'];
+    if (onStartResolved) {
+      drag['_onStartResolved'] = undefined;
+      onStartResolved(true);
+    }
 
     // Emit start event.
     this._emit(DraggableEventType.Start, drag, this);
@@ -681,8 +835,13 @@ export class Draggable<
     // Call onStart callback.
     this.settings.onStart?.(drag, this);
 
-    // Update start phase.
     this._startPhase = DragStartPhase.FinishApply;
+  }
+
+  // Release the committed-drag text-selection lock.
+  protected _releaseTextSelectionLock() {
+    this._releaseTextSelection?.();
+    this._releaseTextSelection = null;
   }
 
   protected _prepareMove() {
@@ -827,6 +986,40 @@ export class Draggable<
     this._emitter.off(type, listenerId);
   }
 
+  evaluateStartPredicate(
+    sensor: S,
+    e?: S['_events_type']['start'] | S['_events_type']['move'],
+  ): boolean | undefined {
+    const sensorData = this._sensorData.get(sensor);
+    if (!sensorData || sensorData.predicateState !== DraggableStartPredicateState.Pending) {
+      return undefined;
+    }
+
+    const event = e || sensorData.predicateEvent;
+    if (!event) return undefined;
+
+    sensorData.predicateEvent = event;
+
+    // Check if drag should start.
+    const shouldStart = this.settings.startPredicate({
+      draggable: this,
+      sensor,
+      event,
+      predicateData: sensorData.predicateData,
+    });
+
+    // Resolve procedure (start move process).
+    if (shouldStart === true) {
+      this.resolveStartPredicate(sensor, event);
+    }
+    // Reject procedure.
+    else if (shouldStart === false) {
+      this.rejectStartPredicate(sensor);
+    }
+
+    return shouldStart;
+  }
+
   resolveStartPredicate(sensor: S, e?: S['_events_type']['start'] | S['_events_type']['move']) {
     const sensorData = this._sensorData.get(sensor);
     if (!sensorData) return;
@@ -843,19 +1036,21 @@ export class Draggable<
 
       (this as Writeable<this>).drag = new DraggableDrag(sensor, startEvent);
 
-      // Reject other sensors' start predicates.
+      // Reject other sensors' start predicates. The resolving sensor keeps its
+      // predicate data (its teardown defers to drag end).
       this._sensorData.forEach((data, s) => {
         if (s === sensor) return;
         data.predicateState = DraggableStartPredicateState.Rejected;
         data.predicateEvent = null;
+        this._resetPredicateData(data);
       });
 
       // Queue drag start.
       if (this.settings.sensorProcessingMode === DraggableSensorProcessingMode.Immediate) {
-        this._prepareStart();
+        this._prepareStart(true);
         this._applyStart();
       } else {
-        ticker.once(tickerPhases.read, this._prepareStart, this._startId);
+        ticker.once(tickerPhases.read, this._prepareStartOnTick, this._startId);
         ticker.once(tickerPhases.write, this._applyStart, this._startId);
       }
     }
@@ -866,10 +1061,14 @@ export class Draggable<
     if (sensorData?.predicateState === DraggableStartPredicateState.Pending) {
       sensorData.predicateState = DraggableStartPredicateState.Rejected;
       sensorData.predicateEvent = null;
+      this._resetPredicateData(sensorData);
     }
   }
 
   stop() {
+    // Release the committed-drag text-selection lock.
+    this._releaseTextSelectionLock();
+
     const drag = this.drag;
     if (!drag || drag.isEnded) return;
 
@@ -882,31 +1081,43 @@ export class Draggable<
     // Mark drag process as ended.
     (drag as Writeable<typeof drag>).isEnded = true;
 
+    // The drag has ended, so tear down every sensor's predicate data here
+    // (the single drag-end chokepoint — reached via sensor end, `destroy()`,
+    // or a direct `stop()` call). This is where the resolving sensor's
+    // deferred teardown (e.g. the default touch long-press listeners/timer)
+    // fires. Non-resolved sensors were already reset when they were rejected,
+    // so this is a no-op for them.
+    this._sensorData.forEach((data) => this._resetPredicateData(data));
+
     // Make sure the drag start process is completed.
     // NB: The methods have guards making sure they are not called if the drag
     // start process is already completed.
     this._prepareStart();
+    if (this.drag !== drag) return;
     this._applyStart();
+
+    // Suppress the click that fires after a pointer drag ends. This is a
+    // PointerSensor-only concern. Decided here, after any pending start work,
+    // so a custom function observes the initialized drag data. `stop()` runs
+    // synchronously on pointerup, before the native click, so the
+    // capture-phase blocker still installs in time.
+    const preventClick = this.settings.preventClickOnEnd;
+    if (preventClick && drag.sensor instanceof PointerSensor) {
+      const suppress =
+        typeof preventClick === 'function' ? preventClick({ draggable: this, drag }) : true;
+      if (suppress) {
+        drag.sensor.preventClickOnEnd();
+      }
+    }
 
     // Reset drag start phase.
     this._startPhase = DragStartPhase.None;
 
     // Cancel all queued ticks.
-    ticker.off(tickerPhases.read, this._startId);
-    ticker.off(tickerPhases.write, this._startId);
-    ticker.off(tickerPhases.read, this._moveId);
-    ticker.off(tickerPhases.write, this._moveId);
-    ticker.off(tickerPhases.read, this._alignId);
-    ticker.off(tickerPhases.write, this._alignId);
+    this._cancelTicks();
 
-    // Unbind scroll listener.
-    window.removeEventListener('scroll', this._onScroll, SCROLL_LISTENER_OPTIONS);
-
-    if (this._selectionChangeHandler) {
-      const doc = drag.items[0]?.element?.ownerDocument ?? document;
-      doc.removeEventListener('selectionchange', this._selectionChangeHandler);
-      this._selectionChangeHandler = null;
-    }
+    // Unbind scroll listeners.
+    this._unbindScrollListeners();
 
     // Release pointer capture if it was set.
     if (this._pointerCaptureTarget && this._pointerCaptureId !== null) {
@@ -922,12 +1133,11 @@ export class Draggable<
     // Apply modifiers for the end phase.
     this._applyModifiers(DraggableModifierPhase.End, 0, 0);
 
+    restoreItems(drag.items);
+
     for (const item of drag.items) {
-      // Move elements within the root container if they were moved to a
-      // different container during the drag process. Also reset alignment
-      // and container offsets for those elements.
+      // Reset alignment and container offsets for reparented elements.
       if (item.elementContainer !== item.dragContainer) {
-        moveBefore(item.elementContainer, item.element);
         item.alignmentOffset.x = 0;
         item.alignmentOffset.y = 0;
         item.containerOffset.x = 0;
@@ -951,11 +1161,11 @@ export class Draggable<
       });
     }
 
-    // Make sure that all elements that were reparented during the drag process
-    // are actually aligned with the item's cached client rect data. NB: This
-    // procedure causes a reflow, but it's necessary to ensure that the elements
-    // are visually aligned correctly. We do the DOM reading in a separate loop
-    // to avoid layout thrashing more than necessary.
+    // Make sure that all elements that were reparented during the drag
+    // process are actually aligned with the item's cached client rect data.
+    // NB: This procedure causes a reflow, but it's necessary to ensure that
+    // the elements are visually aligned correctly. We do the DOM reading in a
+    // separate loop to avoid layout thrashing more than necessary.
     for (const item of drag.items) {
       if (item.elementContainer !== item.dragContainer) {
         const itemRect = item.element.getBoundingClientRect();
@@ -1015,7 +1225,23 @@ export class Draggable<
 
   updateSettings(options: Partial<this['settings']>) {
     const prevCapturePointer = this.settings.capturePointer;
+    const prevStartPredicate = this.settings.startPredicate;
     (this as Writeable<this>).settings = this._parseSettings(options, this.settings);
+
+    // If the start predicate was swapped, reset the predicate data of every
+    // sensor that isn't currently driving an active drag. This releases any
+    // resources the previous predicate set up for an in-flight (pending)
+    // gesture — e.g. long-press timers/listeners — instead of leaving them to
+    // linger until the gesture ends, and hands the new predicate a clean slate.
+    // The active (resolved) sensor is left untouched: its predicate data may
+    // hold teardown that must survive until the drag actually ends.
+    if (prevStartPredicate !== this.settings.startPredicate) {
+      this._sensorData.forEach((data) => {
+        if (data.predicateState !== DraggableStartPredicateState.Resolved) {
+          this._resetPredicateData(data);
+        }
+      });
+    }
 
     // If capturePointer was disabled during an active drag,
     // release immediately.
@@ -1041,6 +1267,9 @@ export class Draggable<
     (this as Writeable<this>).isDestroyed = true;
 
     this.stop();
+
+    // Reset every sensor's predicate data.
+    this._sensorData.forEach((data) => this._resetPredicateData(data));
 
     this._sensors.forEach((sensor) => {
       this._unbindSensor(sensor);

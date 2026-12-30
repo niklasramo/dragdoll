@@ -4,6 +4,7 @@ import type { ListenerOptions, PointerType, Writeable } from '../types.js';
 import { getPointerEventData } from '../utils/get-pointer-event-data.js';
 import { getPointerId } from '../utils/get-pointer-id.js';
 import { getPointerType } from '../utils/get-pointer-type.js';
+import { isWindow } from '../utils/is-window.js';
 import { parseListenerOptions } from '../utils/parse-listener-options.js';
 import { parseSourceEvents } from '../utils/parse-source-events.js';
 import type {
@@ -51,6 +52,7 @@ export const PointerSensorDefaultSettings: PointerSensorSettings = {
   startPredicate: (e) => ('button' in e && e.button > 0 ? false : true),
   cancelOnVisibilityChange: true,
   cancelOnEscape: true,
+  cancelOnResize: true,
   preventNativeDrag: true,
   preventContextMenu: false,
 } as const;
@@ -72,6 +74,7 @@ export interface PointerSensorSettings {
   startPredicate: (e: PointerSensorSourceEvent) => boolean;
   cancelOnVisibilityChange?: boolean;
   cancelOnEscape?: boolean;
+  cancelOnResize?: boolean;
   preventNativeDrag?: boolean;
   preventContextMenu?: boolean;
 }
@@ -154,15 +157,25 @@ export class PointerSensor<
 
   protected _cancelOnEscape: boolean;
 
+  protected _cancelOnResize: boolean;
+
   protected _preventNativeDrag: boolean;
 
   protected _preventContextMenu: boolean;
+
+  protected _document: Document;
+
+  protected _window: Window;
 
   protected _preventNativeDragHandler = (e: Event) => e.preventDefault();
 
   protected _preventContextMenuHandler = (e: Event) => e.preventDefault();
 
   protected _visibilityChangeHandler = () => {
+    this.cancel();
+  };
+
+  protected _resizeHandler = () => {
     this.cancel();
   };
 
@@ -180,6 +193,7 @@ export class PointerSensor<
       startPredicate = PointerSensorDefaultSettings.startPredicate,
       cancelOnVisibilityChange = PointerSensorDefaultSettings.cancelOnVisibilityChange,
       cancelOnEscape = PointerSensorDefaultSettings.cancelOnEscape,
+      cancelOnResize = PointerSensorDefaultSettings.cancelOnResize,
       preventNativeDrag = PointerSensorDefaultSettings.preventNativeDrag,
       preventContextMenu = PointerSensorDefaultSettings.preventContextMenu,
     } = options;
@@ -191,12 +205,15 @@ export class PointerSensor<
     this._areWindowListenersBound = false;
     this._cancelOnVisibilityChange = cancelOnVisibilityChange ?? true;
     this._cancelOnEscape = cancelOnEscape ?? true;
+    this._cancelOnResize = cancelOnResize ?? true;
     this._preventNativeDrag = preventNativeDrag ?? true;
     this._preventContextMenu = preventContextMenu ?? false;
     this._startPredicate = startPredicate;
     this._listenerOptions = parseListenerOptions(listenerOptions);
     this._sourceEvents = parseSourceEvents(sourceEvents);
     this._emitter = new Emitter();
+    this._window = isWindow(element) ? element : element.ownerDocument.defaultView!;
+    this._document = this._window.document;
 
     this._onStart = this._onStart.bind(this);
     this._onMove = this._onMove.bind(this);
@@ -211,7 +228,7 @@ export class PointerSensor<
     );
 
     if (cancelOnVisibilityChange) {
-      document.addEventListener('visibilitychange', this._visibilityChangeHandler);
+      this._document.addEventListener('visibilitychange', this._visibilityChangeHandler);
     }
   }
 
@@ -267,14 +284,10 @@ export class PointerSensor<
       target: pointerEventData.target,
     };
 
-    // Emit start event.
+    // Listen for release before a synchronous drag start can reject the
+    // container. A cancellation during start unbinds these listeners.
+    this._bindWindowListeners();
     this._emitter.emit(this._eventData.type, this._eventData);
-
-    // If the drag procedure was not reset within the start procedure let's
-    // activate the instance (start listening to move/cancel/end events).
-    if (this.drag) {
-      this._bindWindowListeners();
-    }
   }
 
   // Listener for move event.
@@ -369,19 +382,25 @@ export class PointerSensor<
   protected _bindWindowListeners() {
     if (this._areWindowListenersBound) return;
     const { move, end, cancel } = SOURCE_EVENTS[this._sourceEvents];
-    window.addEventListener(move, this._onMove, this._listenerOptions);
-    window.addEventListener(end, this._onEnd, this._listenerOptions);
+    const eventWindow = this._window;
+    eventWindow.addEventListener(move, this._onMove, this._listenerOptions);
+    eventWindow.addEventListener(end, this._onEnd, this._listenerOptions);
     if (cancel) {
-      window.addEventListener(cancel, this._onCancel, this._listenerOptions);
+      eventWindow.addEventListener(cancel, this._onCancel, this._listenerOptions);
     }
     if (this._cancelOnEscape) {
-      document.addEventListener('keydown', this._onKeyDown);
+      this._document.addEventListener('keydown', this._onKeyDown);
+    }
+    if (this._cancelOnResize) {
+      eventWindow.addEventListener('resize', this._resizeHandler);
     }
     if (this._preventNativeDrag) {
-      window.addEventListener('dragstart', this._preventNativeDragHandler);
+      // Capture phase so a child's `dragstart` handler calling
+      // `stopPropagation()` can't prevent us from suppressing the native drag.
+      eventWindow.addEventListener('dragstart', this._preventNativeDragHandler, true);
     }
     if (this._preventContextMenu) {
-      window.addEventListener('contextmenu', this._preventContextMenuHandler);
+      eventWindow.addEventListener('contextmenu', this._preventContextMenuHandler);
     }
     this._areWindowListenersBound = true;
   }
@@ -390,19 +409,23 @@ export class PointerSensor<
   protected _unbindWindowListeners() {
     if (this._areWindowListenersBound) {
       const { move, end, cancel } = SOURCE_EVENTS[this._sourceEvents];
-      window.removeEventListener(move, this._onMove, this._listenerOptions);
-      window.removeEventListener(end, this._onEnd, this._listenerOptions);
+      const eventWindow = this._window;
+      eventWindow.removeEventListener(move, this._onMove, this._listenerOptions);
+      eventWindow.removeEventListener(end, this._onEnd, this._listenerOptions);
       if (cancel) {
-        window.removeEventListener(cancel, this._onCancel, this._listenerOptions);
+        eventWindow.removeEventListener(cancel, this._onCancel, this._listenerOptions);
       }
       if (this._cancelOnEscape) {
-        document.removeEventListener('keydown', this._onKeyDown);
+        this._document.removeEventListener('keydown', this._onKeyDown);
+      }
+      if (this._cancelOnResize) {
+        eventWindow.removeEventListener('resize', this._resizeHandler);
       }
       if (this._preventNativeDrag) {
-        window.removeEventListener('dragstart', this._preventNativeDragHandler);
+        eventWindow.removeEventListener('dragstart', this._preventNativeDragHandler, true);
       }
       if (this._preventContextMenu) {
-        window.removeEventListener('contextmenu', this._preventContextMenuHandler);
+        eventWindow.removeEventListener('contextmenu', this._preventContextMenuHandler);
       }
       this._areWindowListenersBound = false;
     }
@@ -443,6 +466,17 @@ export class PointerSensor<
       this._listenerOptions,
     );
 
+    const nextWindow = isWindow(element) ? element : element.ownerDocument.defaultView!;
+    if (nextWindow !== this._window) {
+      this.cancel();
+      if (this._cancelOnVisibilityChange) {
+        this._document.removeEventListener('visibilitychange', this._visibilityChangeHandler);
+        nextWindow.document.addEventListener('visibilitychange', this._visibilityChangeHandler);
+      }
+      this._window = nextWindow;
+      this._document = nextWindow.document;
+    }
+
     // Bind start event listeners for the new element.
     element.addEventListener(
       SOURCE_EVENTS[this._sourceEvents].start,
@@ -464,6 +498,7 @@ export class PointerSensor<
       startPredicate,
       cancelOnVisibilityChange,
       cancelOnEscape,
+      cancelOnResize,
       preventNativeDrag,
       preventContextMenu,
     } = options;
@@ -481,9 +516,9 @@ export class PointerSensor<
     ) {
       this._cancelOnVisibilityChange = cancelOnVisibilityChange;
       if (cancelOnVisibilityChange) {
-        document.addEventListener('visibilitychange', this._visibilityChangeHandler);
+        this._document.addEventListener('visibilitychange', this._visibilityChangeHandler);
       } else {
-        document.removeEventListener('visibilitychange', this._visibilityChangeHandler);
+        this._document.removeEventListener('visibilitychange', this._visibilityChangeHandler);
       }
     }
 
@@ -491,9 +526,20 @@ export class PointerSensor<
       this._cancelOnEscape = cancelOnEscape;
       if (this._areWindowListenersBound) {
         if (cancelOnEscape) {
-          document.addEventListener('keydown', this._onKeyDown);
+          this._document.addEventListener('keydown', this._onKeyDown);
         } else {
-          document.removeEventListener('keydown', this._onKeyDown);
+          this._document.removeEventListener('keydown', this._onKeyDown);
+        }
+      }
+    }
+
+    if (cancelOnResize !== undefined && this._cancelOnResize !== cancelOnResize) {
+      this._cancelOnResize = cancelOnResize;
+      if (this._areWindowListenersBound) {
+        if (cancelOnResize) {
+          this._window.addEventListener('resize', this._resizeHandler);
+        } else {
+          this._window.removeEventListener('resize', this._resizeHandler);
         }
       }
     }
@@ -502,9 +548,9 @@ export class PointerSensor<
       this._preventNativeDrag = preventNativeDrag;
       if (this._areWindowListenersBound) {
         if (preventNativeDrag) {
-          window.addEventListener('dragstart', this._preventNativeDragHandler);
+          this._window.addEventListener('dragstart', this._preventNativeDragHandler, true);
         } else {
-          window.removeEventListener('dragstart', this._preventNativeDragHandler);
+          this._window.removeEventListener('dragstart', this._preventNativeDragHandler, true);
         }
       }
     }
@@ -513,9 +559,9 @@ export class PointerSensor<
       this._preventContextMenu = preventContextMenu;
       if (this._areWindowListenersBound) {
         if (preventContextMenu) {
-          window.addEventListener('contextmenu', this._preventContextMenuHandler);
+          this._window.addEventListener('contextmenu', this._preventContextMenuHandler);
         } else {
-          window.removeEventListener('contextmenu', this._preventContextMenuHandler);
+          this._window.removeEventListener('contextmenu', this._preventContextMenuHandler);
         }
       }
     }
@@ -593,10 +639,11 @@ export class PointerSensor<
       }
     };
 
-    this.element.addEventListener('click', blockClick, { capture: true });
+    const element = this.element;
+    element.addEventListener('click', blockClick, { capture: true });
 
     this._removeClickBlocker = () => {
-      this.element.removeEventListener('click', blockClick, true);
+      element.removeEventListener('click', blockClick, true);
       this._removeClickBlocker = null;
     };
   }
@@ -630,7 +677,7 @@ export class PointerSensor<
     );
 
     if (this._cancelOnVisibilityChange) {
-      document.removeEventListener('visibilitychange', this._visibilityChangeHandler);
+      this._document.removeEventListener('visibilitychange', this._visibilityChangeHandler);
     }
   }
 }

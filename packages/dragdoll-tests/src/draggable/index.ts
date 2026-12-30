@@ -1,3 +1,4 @@
+import helpers from './helpers/index.js';
 import methods from './methods/index.js';
 import modifiers from './modifiers/index.js';
 import options from './options/index.js';
@@ -9,6 +10,7 @@ export default () => {
     methods();
     modifiers();
     options();
+    helpers();
     events();
     misc();
   });

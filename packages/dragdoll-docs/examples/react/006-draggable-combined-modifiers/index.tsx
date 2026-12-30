@@ -8,7 +8,6 @@ import {
 import { memo, StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const THRESHOLD = 5;
 const GRID = 40;
 
 const DraggableCardMemo = memo(function DraggableCard() {
@@ -18,11 +17,6 @@ const DraggableCardMemo = memo(function DraggableCard() {
   const draggableSettings: UseDraggableSettings<PointerSensor> = useMemo(
     () => ({
       elements: () => (elementRef.current ? [elementRef.current] : []),
-      startPredicate: ({ event }) => {
-        const dx = event.x - event.startX;
-        const dy = event.y - event.startY;
-        return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-      },
       positionModifiers: [
         createContainmentModifier(
           () => ({

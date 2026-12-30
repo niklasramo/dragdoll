@@ -1,3 +1,4 @@
+import { createDefaultStartPredicate } from 'dragdoll';
 import {
   useDraggable,
   UseDraggableSettings,
@@ -6,6 +7,12 @@ import {
 } from 'dragdoll-react';
 import { memo, RefObject, StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
+
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling working and stops the browser from cancelling the drag when it would
+// otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate();
 
 const DraggableCardMemo = memo(function DraggableCard({
   id,
@@ -23,9 +30,11 @@ const DraggableCardMemo = memo(function DraggableCard({
       elements: () => {
         return Array.from(elementRefsMap.current.values()).filter((ref) => !!ref);
       },
-      startPredicate: () => {
-        return !elementRef.current?.classList.contains('dragging');
-      },
+      // Don't re-start while already dragging; otherwise defer to the default
+      // (touch long-press, mouse distance threshold). Reject with `false` so the
+      // default predicate is only ever entered from a gesture's start event.
+      startPredicate: (data: Parameters<typeof defaultPredicate>[0]) =>
+        elementRef.current?.classList.contains('dragging') ? false : defaultPredicate(data),
       onStart: (drag) => {
         drag.items.forEach((item) => {
           item.element.classList.add('dragging');

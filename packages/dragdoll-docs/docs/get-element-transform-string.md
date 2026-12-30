@@ -44,11 +44,39 @@ If `true`, excludes the `transform` CSS property from the result. Only `translat
 
 A string containing all non-trivial CSS transforms coalesced in the order: `translate`, `rotate`, `scale`, `transform`. Returns an empty string if the element has no transforms.
 
+Simple values are normally returned as a readable transform-function list. If an individual
+transform contains nested numeric functions such as `calc()`, `min()`, `max()`, or `clamp()`, the
+result may instead be an equivalent `matrix()` or `matrix3d()` string. Treat the returned geometry,
+not its exact serialization, as the contract.
+
 ## How It Works
 
-Modern CSS has four transform-related properties: `translate`, `rotate`, `scale`, and `transform`. Browsers apply them in that order per the spec. This function reads all four from the element's computed style (via [`getStyle`](/get-style)) and concatenates their values into a single string, converting percentage-based `translate` values to pixels using the element's intrinsic dimensions.
+Modern CSS has four transform-related properties: `translate`, `rotate`, `scale`, and `transform`. Browsers apply them in that order per the spec. This function reads all four from the element's computed style (via [`getStyle`](/get-style)) and normalizes their computed values into a single geometrically equivalent string.
 
-This is the string representation used internally by [`getWorldTransformMatrix`](/get-world-transform-matrix) when computing an element's world transform.
+Supported computed individual-transform forms include:
+
+- one-, two-, and three-component translations;
+- mixed percentage/length translation math, including nested native numeric functions;
+- angle, keyword-axis, and numeric-axis rotations;
+- one-, two-, and three-component scales; and
+- normal `transform` values composed after the individual properties.
+
+Translation percentages use the element's browser-rendered transform reference box: X percentages
+resolve against its width and Y percentages against its height. All five `transform-box` values are
+honored for `HTMLElement` and `SVGSVGElement`, including table-wrapper behavior and current browser
+differences. For example, Safari excludes space reserved for classic scrollbars from the content
+reference box. Only axes containing percentages need reference-box measurements. Calculations
+preserve subpixel precision, so the browser's final pixel rounding can produce small differences
+in the rendered position. The normal `transform` property is omitted only when
+`ignoreNormalTransform` is `true`.
+
+The function tries `DOMMatrix` first for complex values, then functional CSS Typed OM where
+available. As a forward-compatibility fallback, it can briefly attach an isolated hidden resolver
+element when CSS accepts syntax that those JavaScript APIs reject. That fallback never mutates the
+source element and removes the resolver immediately after reading the computed matrix.
+
+Internal drag and world-matrix code shares this normalization but resolves directly into reusable
+matrices, avoiding a matrix-to-string-to-matrix round trip.
 
 ## Exports
 

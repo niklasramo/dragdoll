@@ -19,7 +19,7 @@ pointerSensor.on('end', (e) => console.log('drag ended', e));
 pointerSensor.on('cancel', (e) => console.log('drag canceled', e));
 
 // Use the sensor to move an element.
-const dragElement = document.querySelector('.dragElement');
+const dragElement = document.querySelector<HTMLElement>('.dragElement')!;
 const draggable = new Draggable([pointerSensor], {
   elements: () => [dragElement],
 });
@@ -112,6 +112,16 @@ Cancel the drag when the Escape key is pressed.
 
 Default: `true`
 
+### cancelOnResize
+
+```ts
+type cancelOnResize = boolean;
+```
+
+Cancel the drag when the window is resized. A resize during a drag (orientation change, window resize, virtual keyboard, etc.) invalidates the cached layout the drag relies on, so cancelling is the safe default. The listener is only active while a drag is in progress. Note that during an active drag native scrolling is already suppressed, so the mobile URL-bar show/hide (a common `resize` source) does not normally fire mid-drag.
+
+Default: `true`
+
 ### preventNativeDrag
 
 ```ts
@@ -128,7 +138,10 @@ Default: `true`
 type preventContextMenu = boolean;
 ```
 
-Prevent the browser's context menu (right-click menu) from appearing during an active drag by calling `preventDefault()` on the window's `contextmenu` event. Useful to avoid jarring UX when the user right-clicks while dragging.
+Prevent the browser's context menu (right-click menu) from appearing during an active drag by calling `preventDefault()` on the window's `contextmenu` event. Useful to avoid jarring UX when the user right-clicks (mouse/pen) while dragging.
+
+> [!NOTE]
+> This is a low-level, sensor-scoped option (a `PointerSensor` may also be used purely for observing, so it defaults off). If you use the default [`startPredicate`](/draggable#startpredicate) ([`createDefaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate)) you don't need it: that predicate already suppresses the `contextmenu` for the whole pointer gesture — the touch long-press menu (before commit) **and** the right-click menu during an active mouse/pen drag. Reach for this option only with a custom predicate, or to suppress the menu independently of any `Draggable`.
 
 Default: `false`
 
@@ -356,6 +369,7 @@ interface PointerSensorSettings {
   startPredicate: (e: PointerEvent | TouchEvent | MouseEvent) => boolean;
   cancelOnVisibilityChange?: boolean;
   cancelOnEscape?: boolean;
+  cancelOnResize?: boolean;
   preventNativeDrag?: boolean;
   preventContextMenu?: boolean;
 }

@@ -1,5 +1,5 @@
 import { DndObserver, DndObserverEventType } from 'dragdoll/dnd-observer';
-import { useDndObserverCallback } from 'dragdoll-solid';
+import { useDndObserver, useDndObserverCallback } from 'dragdoll-solid';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { flush } from './utils/flush.js';
@@ -9,6 +9,28 @@ function emitObserverEvent(observer: DndObserver, type: string, ...args: any[]) 
 }
 
 describe('useDndObserverCallback', () => {
+  it('observes destruction in the same owner', () => {
+    const destroy = vi.fn();
+    const dispose = createRoot((dispose) => {
+      useDndObserverCallback('destroy', destroy, useDndObserver());
+      return dispose;
+    });
+    dispose();
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('detaches from an external observer on disposal', () => {
+    const observer = new DndObserver();
+    const destroy = vi.fn();
+    const dispose = createRoot((dispose) => {
+      useDndObserverCallback('destroy', destroy, observer);
+      return dispose;
+    });
+    dispose();
+    observer.destroy();
+    expect(destroy).not.toHaveBeenCalled();
+  });
+
   it('should subscribe with explicit observer', async () => {
     const observer = new DndObserver();
     let dispose!: () => void;
@@ -20,6 +42,7 @@ describe('useDndObserverCallback', () => {
     });
 
     await flush();
+    expect(onStart).not.toHaveBeenCalled();
     emitObserverEvent(observer, DndObserverEventType.Start, {});
     expect(onStart).toHaveBeenCalledTimes(1);
     dispose();

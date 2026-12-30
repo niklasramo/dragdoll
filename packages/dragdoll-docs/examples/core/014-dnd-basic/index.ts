@@ -1,4 +1,5 @@
 import {
+  createDefaultStartPredicate,
   DndObserver,
   DndObserverEventType,
   Draggable,
@@ -8,6 +9,12 @@ import {
 } from 'dragdoll';
 
 let zIndex = 0;
+
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling working and stops the browser from cancelling the drag when it would
+// otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
 
 // Initialize dnd observer and get elements
 const dndObserver = new DndObserver();
@@ -26,7 +33,8 @@ droppableElements.forEach((element) => {
 draggableElements.forEach((element) => {
   const draggable = new Draggable([new PointerSensor(element), new KeyboardMotionSensor(element)], {
     elements: () => [element],
-    startPredicate: () => !element.classList.contains('dragging'),
+    startPredicate: (data) =>
+      element.classList.contains('dragging') ? false : defaultPredicate(data),
     onStart: () => {
       element.classList.add('dragging');
       element.style.zIndex = `${++zIndex}`;

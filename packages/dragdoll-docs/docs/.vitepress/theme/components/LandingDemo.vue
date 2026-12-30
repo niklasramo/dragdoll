@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
 const GRID = 4;
 const TOTAL = GRID * GRID;
@@ -204,15 +204,38 @@ onMounted(async () => {
         },
         onEnd: (drag) => {
           const p = drag.items[0]?.position;
-          const dist = Math.abs(p?.x || 0) + Math.abs(p?.y || 0);
+          const dx = p?.x || 0;
+          const dy = p?.y || 0;
+          const dist = Math.abs(dx) + Math.abs(dy);
 
           if (dist >= STEP * 0.35) {
+            // FLIP: keep the tile visually at the drop point while
+            // left/top silently snap to the new cell, then animate
+            // transform back to 0. Mobile (and Chrome's mobile
+            // emulation) otherwise replays the left/top change as a
+            // CSS transition from the original cell.
+            const fromX = (toCol(dragTilePos) - toCol(dragEmptyPos)) * STEP + dx;
+            const fromY = (toRow(dragTilePos) - toRow(dragEmptyPos)) * STEP + dy;
+
             el.style.transition = 'none';
             el.style.transform = '';
             swapWithEmpty(dragTilePos);
-            requestAnimationFrame(() => {
+
+            nextTick(() => {
+              // Force the no-transition + new left/top state to commit
+              // before we re-enable left/top transitions.
+              void el.offsetHeight;
+
               el.style.transition = '';
               el.classList.remove('dragging');
+
+              el.animate(
+                [
+                  { transform: `translate(${fromX}px, ${fromY}px)` },
+                  { transform: 'translate(0px, 0px)' },
+                ],
+                { duration: 150, easing: 'ease' },
+              );
             });
           } else {
             el.classList.remove('dragging');

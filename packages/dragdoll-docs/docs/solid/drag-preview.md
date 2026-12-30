@@ -1,6 +1,6 @@
 # DragPreview
 
-A Solid component that portals content into drag preview proxy elements. When a [`Draggable`](/draggable) has `dragPreview: true` enabled, this component renders your content directly into the proxy element that moves during the drag, using Solid's `<Portal>` to project into non-Solid DOM nodes without breaking reactivity.
+When a [`Draggable`](/draggable) has `dragPreview: true`, `<DragPreview>` renders your content directly into each proxy element that moves during the drag. The component follows changes to the `draggable` prop.
 
 ## Usage
 
@@ -136,4 +136,4 @@ Call this when your exit animation finishes to remove the proxy element. Only me
 
 ## How It Works
 
-Internally, `<DragPreview>` uses [`useDragPreview`](/solid/use-drag-preview) to subscribe to the drag preview store. When proxies are active, the component uses Solid's `<Show>` and `<For>` to iterate over the proxy elements, and `<Portal>` to mount children into each proxy DOM node. This keeps your Solid reactivity intact while rendering into non-Solid-managed proxy elements.
+[`useDragPreview`](/solid/use-drag-preview) tracks the active proxies. Solid’s `insert()` mounts the children directly in each proxy, preserving the surrounding context without an extra wrapper element. The component disposes the previous content when the preview changes or the component unmounts.

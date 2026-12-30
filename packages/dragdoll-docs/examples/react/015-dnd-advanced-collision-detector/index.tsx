@@ -2,8 +2,11 @@ import {
   AdvancedCollisionData,
   AdvancedCollisionDetector,
   AnyDraggable,
+  createDefaultStartPredicate,
   DndObserver,
   Droppable,
+  type KeyboardMotionSensor,
+  type PointerSensor,
 } from 'dragdoll';
 import {
   DndObserverContext,
@@ -26,6 +29,12 @@ import {
   useState,
 } from 'react';
 import { createRoot } from 'react-dom/client';
+
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling (the lists scroll!) working and stops the browser from cancelling
+// the drag when it would otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
 
 type ListId = 'left' | 'right';
 
@@ -50,7 +59,9 @@ function createDragPreviewElement(element: HTMLElement, draggableId: string): HT
   clone.style.top = `${rect.top}px`;
   clone.style.transform = '';
   clone.classList.add('drag-preview', 'dragging');
+  clone.setAttribute('aria-hidden', 'true');
   clone.setAttribute('data-id', draggableId);
+  clone.tabIndex = -1;
   dragContainer.appendChild(clone);
   return clone;
 }
@@ -145,7 +156,10 @@ const DraggableCardMemo = memo(function DraggableCard({
         return [createDragPreviewElement(element, draggableId)];
       },
       frozenStyles: (): ('width' | 'height')[] => ['width', 'height'],
-      startPredicate: () => !elementRef.current?.classList.contains('animate'),
+      // Don't start while the drop animation is playing; otherwise defer to the
+      // default (touch long-press keeps the lists scrollable, mouse threshold).
+      startPredicate: (data: Parameters<typeof defaultPredicate>[0]) =>
+        elementRef.current?.classList.contains('animate') ? false : defaultPredicate(data),
       onStart: () => {
         elementRef.current?.classList.add('dragging', 'hidden');
         onDragStart(draggableId);

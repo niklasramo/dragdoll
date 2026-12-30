@@ -112,10 +112,24 @@ describe('usePointerSensor', () => {
   });
 
   describe('settings', () => {
+    it('updates cancelOnResize on an active pointer', async () => {
+      const { result, rerender } = await renderHook(
+        ({ enabled }) => usePointerSensor({ cancelOnResize: enabled }, testEl),
+        { initialProps: { enabled: false } },
+      );
+      const sensor = result.current[0]!;
+      testEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1 }));
+      window.dispatchEvent(new Event('resize'));
+      expect(sensor.drag).not.toBeNull();
+      await rerender({ enabled: true });
+      window.dispatchEvent(new Event('resize'));
+      expect(sensor.drag).toBeNull();
+    });
+
     it('should update settings when settings change', async () => {
       const { result, rerender } = await renderHook(
         ({ settings }) => usePointerSensor(settings, testEl),
-        { initialProps: { settings: { sourceEvents: 'pointer' as const } } },
+        { initialProps: { settings: { sourceEvents: 'pointer' as 'pointer' | 'mouse' } } },
       );
 
       const sensor = result.current[0]!;

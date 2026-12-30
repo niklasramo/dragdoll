@@ -9,7 +9,7 @@ The [`elements`](/solid/use-draggable#elements) setting determines **what moves*
 
 In vanilla JS you can freely `cloneNode`, reparent DOM nodes, and manage proxy elements yourself. While Solid is closer to the DOM than React, it still tracks DOM nodes through its reactive system — reparenting Solid-managed nodes during a drag can break reactive bindings, event delegation, and cleanup logic. This is why the core [`container`](/draggable#container) option is **not available** in [`useDraggable`](/solid/use-draggable) — it reparents elements during drag, which would move Solid-controlled DOM nodes out from under Solid's ownership.
 
-The Solid integration solves this with the [`dragPreview`](/solid/use-draggable#dragpreview) setting and the [`<DragPreview>`](/solid/drag-preview) component. Together they create **non-Solid proxy elements** outside the reactive system, reparent them safely to `document.body` (or a custom [`dragPreviewContainer`](/solid/use-draggable#dragpreviewcontainer)), and let you render custom Solid content into the proxies via `<Portal>`. Your original Solid-managed elements stay untouched in the DOM.
+The Solid integration solves this with the [`dragPreview`](/solid/use-draggable#dragpreview) setting and the [`<DragPreview>`](/solid/drag-preview) component. Together they create **non-Solid proxy elements** outside the reactive system, reparent them safely to the source element's `ownerDocument.body` (or a custom [`dragPreviewContainer`](/solid/use-draggable#dragpreviewcontainer)), and let you render custom Solid content into the proxies via `<Portal>`. Your original Solid-managed elements stay untouched in the DOM.
 
 ## Pattern 1: Direct Drag
 
@@ -50,7 +50,7 @@ function DraggableBox() {
 
 ## Pattern 2: Drag Preview
 
-Enable [`dragPreview`](/solid/use-draggable#dragpreview) and use the [`<DragPreview>`](/solid/drag-preview) component. A non-Solid proxy element is created automatically for each element returned by `elements`, reparented to `document.body`, and moved during the drag. The original elements stay in place.
+Enable [`dragPreview`](/solid/use-draggable#dragpreview) and use the [`<DragPreview>`](/solid/drag-preview) component. A non-Solid proxy element is created automatically for each element returned by `elements`, reparented to the source element's `ownerDocument.body`, and moved during the drag. The original elements stay in place.
 
 ```tsx
 /** @jsxImportSource solid-js */
@@ -96,13 +96,13 @@ function DraggableBox() {
 }
 ```
 
-**How it works:** When `dragPreview: true` is set, the [`Draggable`](/draggable) creates a plain DOM proxy element for each element returned by `elements`, positions each proxy to overlap its source, reparents it to `document.body`, and moves it during the drag. The [`<DragPreview>`](/solid/drag-preview) component uses Solid's `<Portal>` to render your Solid content into each proxy — giving you full Solid reactivity without breaking ownership. Since the proxies live in `document.body`, they automatically escape `overflow: hidden`, scroll containers, and stacking context boundaries.
+**How it works:** When `dragPreview: true` is set, the [`Draggable`](/draggable) creates a plain DOM proxy element for each element returned by `elements`, positions each proxy to overlap its source, reparents it to the source element's `ownerDocument.body`, and moves it during the drag. The [`<DragPreview>`](/solid/drag-preview) component uses Solid's `<Portal>` to render your Solid content into each proxy — giving you full Solid reactivity without breaking ownership. In the default container, the proxies escape source-root clipping and stacking contexts.
 
 **When to use:** When you want the original to remain visible during drag (e.g. dimmed). When you need a different visual during drag (e.g. a simplified or styled preview). When the element is inside a scroll container or a parent with `overflow: hidden` that would clip the dragged element.
 
 **End alignment:** Use [`getLocalOffset`](/get-local-offset) in `onEnd` to transfer the proxy's final viewport position back to the original element, correctly handling ancestor transforms.
 
-**Custom container:** By default proxies are reparented to `document.body`. Use [`dragPreviewContainer`](/solid/use-draggable#dragpreviewcontainer) to reparent them into a different element instead (e.g. a specific stacking context, shadow DOM, or iframe).
+**Custom container:** By default proxies are reparented to the source element's `ownerDocument.body`. Use [`dragPreviewContainer`](/solid/use-draggable#dragpreviewcontainer) to reparent them into a different same-document element or shadow root (e.g. a specific stacking context or component-owned shadow tree). See [Shadow DOM](/shadow-dom) before crossing a shadow boundary.
 
 **Exit animations:** Set [`dragPreviewExitTimeout`](/solid/use-draggable#dragpreviewexittimeout) to keep the proxy alive after drag end. The render function receives `exiting: true` and a `done` callback so you can run CSS transitions before removal.
 

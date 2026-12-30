@@ -5,6 +5,10 @@ const pointerSensor = new PointerSensor(element);
 const keyboardSensor = new KeyboardMotionSensor(element);
 new Draggable([pointerSensor, keyboardSensor], {
   elements: () => [element],
+  // This intentionally overrides the default positionModifiers (which include
+  // startOffsetModifier). "Center under pointer" and "keep the original grab
+  // point" are mutually exclusive, so we replace start-offset with our own
+  // centering modifier rather than composing with it.
   positionModifiers: [
     (change, { drag, item, phase }) => {
       // Align the dragged element so that the pointer

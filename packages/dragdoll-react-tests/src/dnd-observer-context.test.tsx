@@ -22,7 +22,7 @@ describe('DndObserverContext', () => {
     observers.push(observer);
 
     const { result } = await renderHook(() => useContext(DndObserverContext), {
-      wrapper: ({ children }) => (
+      wrapper: ({ children }: React.PropsWithChildren) => (
         <DndObserverContext.Provider value={observer}>{children}</DndObserverContext.Provider>
       ),
     });
@@ -36,7 +36,7 @@ describe('DndObserverContext', () => {
     observers.push(outerObserver, innerObserver);
 
     const { result } = await renderHook(() => useContext(DndObserverContext), {
-      wrapper: ({ children }) => (
+      wrapper: ({ children }: React.PropsWithChildren) => (
         <DndObserverContext.Provider value={outerObserver}>
           <DndObserverContext.Provider value={innerObserver}>
             {children}

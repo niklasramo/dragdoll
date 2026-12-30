@@ -34,7 +34,7 @@ describe('useDndObserverCallback', () => {
 
     const onStart = vi.fn();
     await renderHook(() => useDndObserverCallback(DndObserverEventType.Start, onStart as any), {
-      wrapper: ({ children }) => (
+      wrapper: ({ children }: React.PropsWithChildren) => (
         <DndObserverContext.Provider value={observer}>{children}</DndObserverContext.Provider>
       ),
     });
@@ -55,7 +55,7 @@ describe('useDndObserverCallback', () => {
     await renderHook(
       () => useDndObserverCallback(DndObserverEventType.Start, onStart as any, explicitObserver),
       {
-        wrapper: ({ children }) => (
+        wrapper: ({ children }: React.PropsWithChildren) => (
           <DndObserverContext.Provider value={contextObserver}>
             {children}
           </DndObserverContext.Provider>

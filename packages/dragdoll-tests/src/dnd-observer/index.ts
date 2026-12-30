@@ -3,6 +3,7 @@ import collisionDetector from './collision-detector.js';
 import droppable from './droppable.js';
 import events from './events.js';
 import methods from './methods.js';
+import noItemDraggable from './no-item-draggable.js';
 
 export default () => {
   describe('DndObserver', () => {
@@ -11,5 +12,6 @@ export default () => {
     droppable();
     events();
     methods();
+    noItemDraggable();
   });
 };

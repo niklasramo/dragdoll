@@ -38,16 +38,14 @@
   - `docs/public/` - VitePress docs public assets.
   - `examples/core/` - Core library examples used in the docs.
   - `examples/react/` - React integration examples used in the docs.
-  - `examples/solid/` - Solid integration examples used in the docs.
+  - `examples/solid/` - Solid integration examples. The bundler resolves the built `dragdoll-solid` workspace package.
   - `scripts/` - Docs/example build scripts.
-- `packages/dragdoll-tests/` - Internal tests (Vitest browser mode with WebDriverIO provider).
+- `packages/dragdoll-tests/` - Internal tests (Vitest browser mode with WebdriverIO provider).
   - `src/` - Test sources.
-- `packages/dragdoll-react-tests/` - React integration tests (Vitest browser mode with WebDriverIO provider).
+- `packages/dragdoll-react-tests/` - React integration tests (Vitest browser mode with WebdriverIO provider).
   - `src/` - Test sources.
-  - `dist/` - Bundled tests.
-- `packages/dragdoll-solid-tests/` - Solid integration tests (Vitest browser mode with WebDriverIO provider).
+- `packages/dragdoll-solid-tests/` - Solid integration tests (Vitest browser mode with WebdriverIO provider).
   - `src/` - Test sources.
-  - `dist/` - Bundled tests.
 
 ## Versioning
 
@@ -69,7 +67,7 @@ All `devDependencies` must be declared in the root `package.json` only, never in
 - `npm run docs:dev` - Runs VitePress docs site in development mode.
 - `npm run docs:build` - Builds VitePress docs site.
 - `npm run docs:serve` - Serves VitePress docs site.
-- `npm run ts:check` - Checks TypeScript types across workspaces.
+- `npm run ts:check` - Checks TypeScript types across all workspaces, including the three browser test suites.
 - `npm run prettier:check` - Checks Prettier formatting across workspaces.
 - `npm run prettier:write` - Formats Prettier formatting across workspaces.
 - `npm run eslint:check` - Checks ESLint errors across workspaces.

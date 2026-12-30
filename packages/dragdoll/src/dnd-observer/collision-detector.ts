@@ -106,6 +106,8 @@ export class CollisionDetector<T extends CollisionData = CollisionData> {
     }
   }
 
+  protected _onScrollOrResize() {}
+
   detectCollisions(draggable: AnyDraggable, targets: Map<DroppableId, Droppable>, collisions: T[]) {
     // Reset the collisions array and colliding droppables set.
     collisions.length = 0;

@@ -84,7 +84,12 @@ textarea {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {

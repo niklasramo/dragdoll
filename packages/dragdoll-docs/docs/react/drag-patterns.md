@@ -9,7 +9,7 @@ The [`elements`](/react/use-draggable#elements) setting determines **what moves*
 
 In vanilla JS you can freely `cloneNode`, reparent DOM nodes, and manage proxy elements yourself. React owns the DOM — cloning or moving React-managed nodes breaks reconciliation, loses state, and can cause subtle bugs. This is why the core [`container`](/draggable#container) option is **not available** in [`useDraggable`](/react/use-draggable) — it reparents elements during drag, which would move React-controlled DOM nodes out from under React's virtual DOM.
 
-The React integration solves this with the [`dragPreview`](/react/use-draggable#dragpreview) setting and the [`<DragPreview>`](/react/drag-preview) component. Together they create **non-React proxy elements** outside the virtual DOM, reparent them safely to `document.body` (or a custom [`dragPreviewContainer`](/react/use-draggable#dragpreviewcontainer)), and let you render custom React content into the proxies via `createPortal`. Your original React-managed elements stay untouched in the DOM.
+The React integration solves this with the [`dragPreview`](/react/use-draggable#dragpreview) setting and the [`<DragPreview>`](/react/drag-preview) component. Together they create **non-React proxy elements** outside the virtual DOM, reparent them safely to the source element's `ownerDocument.body` (or a custom [`dragPreviewContainer`](/react/use-draggable#dragpreviewcontainer)), and let you render custom React content into the proxies via `createPortal`. Your original React-managed elements stay untouched in the DOM.
 
 ## Pattern 1: Direct Drag
 
@@ -48,7 +48,7 @@ return <div ref={setRefs}>Drag me</div>;
 
 ## Pattern 2: Drag Preview
 
-Enable [`dragPreview`](/react/use-draggable#dragpreview) and use the [`<DragPreview>`](/react/drag-preview) component. A non-React proxy element is created automatically for each element returned by `elements`, reparented to `document.body`, and moved during the drag. The original elements stay in place.
+Enable [`dragPreview`](/react/use-draggable#dragpreview) and use the [`<DragPreview>`](/react/drag-preview) component. A non-React proxy element is created automatically for each element returned by `elements`, reparented to the source element's `ownerDocument.body`, and moved during the drag. The original elements stay in place.
 
 ```tsx
 const elementRef = useRef<HTMLDivElement>(null);
@@ -94,13 +94,13 @@ return (
 );
 ```
 
-**How it works:** When `dragPreview: true` is set, the [`Draggable`](/draggable) creates a plain DOM proxy element for each element returned by `elements`, positions each proxy to overlap its source, reparents it to `document.body`, and moves it during the drag. The [`<DragPreview>`](/react/drag-preview) component uses `createPortal` to render your React content into each proxy — giving you full React rendering power without breaking reconciliation. Since the proxies live in `document.body`, they automatically escape `overflow: hidden`, scroll containers, and stacking context boundaries.
+**How it works:** When `dragPreview: true` is set, the [`Draggable`](/draggable) creates a plain DOM proxy element for each element returned by `elements`, positions each proxy to overlap its source, reparents it to the source element's `ownerDocument.body`, and moves it during the drag. The [`<DragPreview>`](/react/drag-preview) component uses `createPortal` to render your React content into each proxy — giving you full React rendering power without breaking reconciliation. In the default container, the proxies escape source-root clipping and stacking contexts.
 
 **When to use:** When you want the original to remain visible during drag (e.g. dimmed). When you need a different visual during drag (e.g. a simplified or styled preview). When the element is inside a scroll container or a parent with `overflow: hidden` that would clip the dragged element.
 
 **End alignment:** Use [`getLocalOffset`](/get-local-offset) in `onEnd` to transfer the proxy's final viewport position back to the original element, correctly handling ancestor transforms.
 
-**Custom container:** By default proxies are reparented to `document.body`. Use [`dragPreviewContainer`](/react/use-draggable#dragpreviewcontainer) to reparent them into a different element instead (e.g. a specific stacking context, shadow DOM, or iframe).
+**Custom container:** By default proxies are reparented to the source element's `ownerDocument.body`. Use [`dragPreviewContainer`](/react/use-draggable#dragpreviewcontainer) to reparent them into a different same-document element or shadow root (e.g. a specific stacking context or component-owned shadow tree). See [Shadow DOM](/shadow-dom) before crossing a shadow boundary.
 
 **Exit animations:** Set [`dragPreviewExitTimeout`](/react/use-draggable#dragpreviewexittimeout) to keep the proxy alive after drag end. The render function receives `exiting: true` and a `done` callback so you can run CSS transitions before removal.
 

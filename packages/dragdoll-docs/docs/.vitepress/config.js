@@ -29,6 +29,16 @@ export default {
   markdown: {
     lineNumbers: true,
   },
+  vite: {
+    build: {
+      target: 'es2022',
+    },
+    optimizeDeps: {
+      esbuildOptions: {
+        target: 'es2022',
+      },
+    },
+  },
   lastUpdated: true,
   sitemap: {
     hostname: SITE_URL,
@@ -110,6 +120,7 @@ function sidebarMain() {
         { text: 'Tips and Tricks', link: '/tips-and-tricks' },
         { text: 'Accessibility', link: '/accessibility' },
         { text: 'Drag Patterns', link: '/drag-patterns' },
+        { text: 'Shadow DOM', link: '/shadow-dom' },
         { text: 'Examples', link: '/examples' },
       ],
     },
@@ -189,6 +200,11 @@ function sidebarMain() {
         { text: 'getLocalOffset', link: '/get-local-offset' },
         { text: 'getStyle', link: '/get-style' },
         { text: 'getWorldTransformMatrix', link: '/get-world-transform-matrix' },
+        { text: 'lockTextSelection', link: '/text-selection-lock' },
+        {
+          text: 'resetTextSelectionLock',
+          link: '/text-selection-lock#resettextselectionlock',
+        },
       ],
     },
     {

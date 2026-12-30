@@ -46,7 +46,9 @@ The dragged element. Read-only.
 ### elementContainer
 
 ```ts
-type elementContainer = HTMLElement;
+type elementContainer = DragContainer;
+
+type DragContainer = HTMLElement | ShadowRoot;
 ```
 
 The dragged element's original parent node before the drag starts. Read-only.
@@ -62,7 +64,9 @@ The dragged element's original offset container. Read-only.
 ### dragContainer
 
 ```ts
-type dragContainer = HTMLElement;
+type dragContainer = DragContainer;
+
+type DragContainer = HTMLElement | ShadowRoot;
 ```
 
 The dragged element's parent node during the drag. Read-only.
@@ -159,7 +163,7 @@ Keeps track of any _unintended_ drift between the dragged element's position and
 type getContainerMatrix = () => [DOMMatrix, DOMMatrix];
 ```
 
-Returns the world transform matrix of the [`elementContainer`](#elementcontainer), which is computed and cached at the start of the drag. The first matrix in the returned array is the world transform matrix and the second matrix is the inverse of the world transform matrix.
+Returns the world transform matrix of the coordinate element representing the [`elementContainer`](#elementcontainer), which is computed and cached at the start of the drag. A `ShadowRoot` uses its host. The first matrix in the returned array is the world transform matrix and the second matrix is its inverse.
 
 ### getDragContainerMatrix
 
@@ -167,7 +171,7 @@ Returns the world transform matrix of the [`elementContainer`](#elementcontainer
 type getDragContainerMatrix = () => [DOMMatrix, DOMMatrix];
 ```
 
-Returns the world transform matrix of the [`dragContainer`](#dragcontainer), which is computed and cached at the start of the drag. The first matrix in the returned array is the world transform matrix and the second matrix is the inverse of the world transform matrix.
+Returns the world transform matrix of the coordinate element representing the [`dragContainer`](#dragcontainer), which is computed and cached at the start of the drag. A `ShadowRoot` uses its host. The first matrix in the returned array is the world transform matrix and the second matrix is its inverse.
 
 ### updateSize
 

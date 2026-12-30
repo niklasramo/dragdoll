@@ -9,7 +9,8 @@ A Solid hook that tracks the active drag preview state for a specific [`Draggabl
 
 ```tsx
 /** @jsxImportSource solid-js */
-import { Show } from 'solid-js';
+import { type Accessor, Show } from 'solid-js';
+import type { AnyDraggable } from 'dragdoll/draggable';
 import { useDragPreview } from 'dragdoll-solid';
 
 function CustomPreview(props: { draggable: Accessor<AnyDraggable | null> }) {
@@ -74,7 +75,7 @@ The original source elements that were passed to the [`elements`](/solid/use-dra
 
 #### proxies
 
-The proxy DOM elements that receive drag movements. These are created automatically when `dragPreview: true` is set and are appended to the drag preview container (`document.body` by default).
+The proxy DOM elements that receive drag movements. These are created automatically when `dragPreview: true` is set and are appended to the drag preview container (the source element's `ownerDocument.body` by default).
 
 #### exiting
 

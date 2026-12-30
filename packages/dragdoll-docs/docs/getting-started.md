@@ -4,14 +4,17 @@
 
 ## Install
 
+> [!NOTE]
+> This guide covers DragDoll 2. While v2 is unpublished, use `npm ci` and `npm run build` from the repository root to try the workspace packages. The npm and CDN examples below target the v2 release.
+
 ```bash
-npm install dragdoll
+npm install dragdoll@2
 ```
 
 With peer dependencies:
 
 ```bash
-npm install dragdoll eventti tikki mezr
+npm install dragdoll@2 eventti tikki
 ```
 
 ## Peer Dependencies
@@ -20,8 +23,6 @@ npm install dragdoll eventti tikki mezr
   - Used for emitting all the events.
 - [`tikki`](https://github.com/niklasramo/tikki) (^3.0.2)
   - Used for batching DOM operations when necessary (reads and writes).
-- [`mezr`](https://github.com/niklasramo/mezr) (^1.1.0)
-  - Used for calculating tricky DOM bits.
 
 ## CDN Setup
 
@@ -31,11 +32,9 @@ It's possible to use `dragdoll` via CDN by adding an `importmap` to your HTML fi
 <script type="importmap">
   {
     "imports": {
-      "eventti": "https://cdn.jsdelivr.net/npm/eventti@4.0.4/dist/eventti.js",
-      "tikki": "https://cdn.jsdelivr.net/npm/tikki@3.0.2/dist/tikki.js",
-      "mezr/getDistance": "https://cdn.jsdelivr.net/npm/mezr@1.1.0/dist/esm/getDistance.js",
-      "mezr/getOffsetContainer": "https://cdn.jsdelivr.net/npm/mezr@1.1.0/dist/esm/getOffsetContainer.js",
-      "dragdoll": "https://cdn.jsdelivr.net/npm/dragdoll@1.0.0/dist/index.js"
+      "eventti": "https://cdn.jsdelivr.net/npm/eventti@4.0.4/dist/index.js",
+      "tikki": "https://cdn.jsdelivr.net/npm/tikki@3.0.2/dist/index.js",
+      "dragdoll": "https://cdn.jsdelivr.net/npm/dragdoll@2.0.0/dist/index.js"
     }
   }
 </script>
@@ -45,14 +44,22 @@ It's possible to use `dragdoll` via CDN by adding an `importmap` to your HTML fi
 </script>
 ```
 
+## Upgrading from v1
+
+- Replace `createTouchDelayPredicate` with [`createDefaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate). The default waits 250 ms on touch and requires 5 px of mouse or pen movement on click controls. Text entry and other controls activated on press keep their native behavior.
+- [`startOffsetModifier`](/draggable-start-offset-modifier) is included by default. If you supply your own modifier list, put it first to preserve movement before the drag starts.
+- The core no longer requires `mezr`. Update your import map and remove the dependency if nothing else uses it.
+- When using an integration, install a release whose core peer range includes v2.
+
 ## Usage
 
 ```ts
 import { Draggable, PointerSensor, KeyboardSensor } from 'dragdoll';
 
 // Let's assume that you have this element in DOM and you want to drag it
-// around.
+// around. Make it focusable so keyboard users can reach it.
 const element = document.querySelector('.draggable') as HTMLElement;
+element.tabIndex = 0;
 
 // First we need to instantiate a new PointerSensor for the element, which
 // listens to DOM events and emits drag events for us to listen to. This does
@@ -83,3 +90,9 @@ draggable.destroy();
 pointerSensor.destroy();
 keyboardSensor.destroy();
 ```
+
+## Callback Errors
+
+DragDoll invokes consumer-provided callbacks and event listeners directly. They must not throw. A thrown error propagates unchanged and may interrupt lifecycle processing, cleanup, or work queued on the shared ticker, potentially leaving affected instances unusable. Lifecycle and cleanup guarantees apply only when callbacks return successfully.
+
+Catch expected failures inside your callbacks before they reach DragDoll.

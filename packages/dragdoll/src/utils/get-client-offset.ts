@@ -1,5 +1,7 @@
 import type { Point } from '../types.js';
 import { getStyle } from './get-style.js';
+import { isDocument } from './is-document.js';
+import { isWindow } from './is-window.js';
 
 // Computes element's (padding box) offset from the window's top-left corner.
 export function getClientOffset(
@@ -10,14 +12,15 @@ export function getClientOffset(
   result.y = 0;
 
   // If window, return 0, 0.
-  if (element instanceof Window) {
+  if (isWindow(element)) {
     return result;
   }
 
   // If document, return the offset from Window.
-  if (element instanceof Document) {
-    result.x = window.scrollX * -1;
-    result.y = window.scrollY * -1;
+  if (isDocument(element)) {
+    const ownerWindow = element.defaultView!;
+    result.x = ownerWindow.scrollX * -1;
+    result.y = ownerWindow.scrollY * -1;
     return result;
   }
 

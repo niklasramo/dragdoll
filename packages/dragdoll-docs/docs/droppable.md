@@ -224,7 +224,7 @@ droppable.off('destroy', id);
 type getClientRect = () => Readonly<Rect>;
 ```
 
-Returns the cached bounding client rectangle of the droppable as a read-only object. This rect is updated when `updateClientRect()` is called (e.g., by `DndObserver` at drag start or on scroll).
+Returns the cached bounding client rectangle of the droppable as a read-only object. Collision detection reads this cache directly and does not update it. The rectangle changes only when `updateClientRect()` is called (e.g., by `DndObserver` at the beginning of a drag process or on observed scroll or window resize).
 
 **Example**
 
@@ -239,7 +239,7 @@ console.log(rect.x, rect.y, rect.width, rect.height);
 type updateClientRect = () => void;
 ```
 
-Updates the cached client rectangle by calling the `computeClientRect` function. This is typically called automatically by `DndObserver` at drag start or on scroll, but can be manually triggered if needed.
+Updates the cached client rectangle by calling the `computeClientRect` function. `DndObserver` does this automatically at the beginning of a drag process and on observed scroll or window resize, but not on every drag move. Call it manually after other layout or custom-state changes that affect this droppable's rectangle.
 
 **Example**
 

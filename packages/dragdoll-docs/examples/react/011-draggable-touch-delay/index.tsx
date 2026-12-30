@@ -1,9 +1,4 @@
-import {
-  createTouchDelayPredicate,
-  DraggableModifier,
-  PointerSensor,
-  startOffsetModifier,
-} from 'dragdoll';
+import { createDefaultStartPredicate, PointerSensor } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
@@ -20,8 +15,9 @@ const DraggableCardMemo = memo(function DraggableCard() {
   const draggableSettings: UseDraggableSettings<PointerSensor> = useMemo(
     () => ({
       elements: () => (elementRef.current ? [elementRef.current] : []),
-      startPredicate: createTouchDelayPredicate({ touchDelay: 1000 }),
-      positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
+      // Customize the touch long-press delay (default 250ms). Start-offset
+      // compensation is on by default, so no position modifier is needed.
+      startPredicate: createDefaultStartPredicate({ touchStartDelay: 1000 }),
     }),
     [],
   );

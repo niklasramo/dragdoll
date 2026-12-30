@@ -1,4 +1,5 @@
 import type { Point, Writeable } from '../types.js';
+import { getActiveElement } from '../utils/shadow-dom.js';
 import { BaseMotionSensor, BaseMotionSensorEvents } from './base-motion-sensor.js';
 import type { BaseSensorDataArg } from './base-sensor.js';
 import type { Sensor } from './sensor.js';
@@ -56,7 +57,7 @@ export const KeyboardMotionSensorDefaultSettings: KeyboardMotionSensorSettings<a
   cancelOnVisibilityChange: true,
   computeSpeed: () => 500,
   startPredicate: (_e, sensor) => {
-    if (sensor.element && document.activeElement === sensor.element) {
+    if (sensor.element && getActiveElement(sensor.element) === sensor.element) {
       const { left, top } = sensor.element.getBoundingClientRect();
       return { x: left, y: top };
     }
@@ -84,6 +85,7 @@ export class KeyboardMotionSensor<E extends KeyboardMotionSensorEvents = Keyboar
   protected _cancelOnVisibilityChange: boolean;
   protected _computeSpeed: Exclude<KeyboardMotionSensorSettings<E>['computeSpeed'], undefined>;
   protected _startPredicate: Exclude<KeyboardMotionSensorSettings<E>['startPredicate'], undefined>;
+  protected _document: Document;
 
   constructor(element: Element | null, options: Partial<KeyboardMotionSensorSettings<E>> = {}) {
     super();
@@ -116,6 +118,7 @@ export class KeyboardMotionSensor<E extends KeyboardMotionSensorEvents = Keyboar
     this._cancelOnVisibilityChange = cancelOnVisibilityChange;
     this._computeSpeed = computeSpeed;
     this._startPredicate = startPredicate;
+    this._document = element?.ownerDocument ?? document;
 
     this._onKeyDown = this._onKeyDown.bind(this);
     this._onKeyUp = this._onKeyUp.bind(this);
@@ -124,13 +127,13 @@ export class KeyboardMotionSensor<E extends KeyboardMotionSensorEvents = Keyboar
     this._blurCancelHandler = this._blurCancelHandler.bind(this);
 
     this.on('tick', this._onTick, this._onTick);
-    document.addEventListener('keydown', this._onKeyDown);
-    document.addEventListener('keyup', this._onKeyUp);
+    this._document.addEventListener('keydown', this._onKeyDown);
+    this._document.addEventListener('keyup', this._onKeyUp);
     if (cancelOnBlur) {
       element?.addEventListener('blur', this._blurCancelHandler);
     }
     if (cancelOnVisibilityChange) {
-      document.addEventListener('visibilitychange', this._internalCancel);
+      this._document.addEventListener('visibilitychange', this._internalCancel);
     }
   }
 
@@ -163,7 +166,7 @@ export class KeyboardMotionSensor<E extends KeyboardMotionSensorEvents = Keyboar
     // call to the next microtask, where we can check if the element is still
     // focused.
     queueMicrotask(() => {
-      if (document.activeElement !== this.element) {
+      if (!this.element || getActiveElement(this.element) !== this.element) {
         this.cancel();
       }
     });
@@ -257,6 +260,21 @@ export class KeyboardMotionSensor<E extends KeyboardMotionSensorEvents = Keyboar
       element?.addEventListener('blur', this._blurCancelHandler);
     }
 
+    const nextDocument = element?.ownerDocument ?? this._document;
+    if (nextDocument !== this._document) {
+      this._document.removeEventListener('keydown', this._onKeyDown);
+      this._document.removeEventListener('keyup', this._onKeyUp);
+      if (this._cancelOnVisibilityChange) {
+        this._document.removeEventListener('visibilitychange', this._internalCancel);
+      }
+      nextDocument.addEventListener('keydown', this._onKeyDown);
+      nextDocument.addEventListener('keyup', this._onKeyUp);
+      if (this._cancelOnVisibilityChange) {
+        nextDocument.addEventListener('visibilitychange', this._internalCancel);
+      }
+      this._document = nextDocument;
+    }
+
     (this as Writeable<this>).element = element;
   }
 
@@ -282,9 +300,9 @@ export class KeyboardMotionSensor<E extends KeyboardMotionSensorEvents = Keyboar
     ) {
       this._cancelOnVisibilityChange = cancelOnVisibilityChange;
       if (cancelOnVisibilityChange) {
-        document.addEventListener('visibilitychange', this._internalCancel);
+        this._document.addEventListener('visibilitychange', this._internalCancel);
       } else {
-        document.removeEventListener('visibilitychange', this._internalCancel);
+        this._document.removeEventListener('visibilitychange', this._internalCancel);
       }
     }
 
@@ -332,13 +350,13 @@ export class KeyboardMotionSensor<E extends KeyboardMotionSensorEvents = Keyboar
     if (this.isDestroyed) return;
     super.destroy();
     this.off('tick', this._onTick);
-    document.removeEventListener('keydown', this._onKeyDown);
-    document.removeEventListener('keyup', this._onKeyUp);
+    this._document.removeEventListener('keydown', this._onKeyDown);
+    this._document.removeEventListener('keyup', this._onKeyUp);
     if (this._cancelOnBlur) {
       this.element?.removeEventListener('blur', this._blurCancelHandler);
     }
     if (this._cancelOnVisibilityChange) {
-      document.removeEventListener('visibilitychange', this._internalCancel);
+      this._document.removeEventListener('visibilitychange', this._internalCancel);
     }
   }
 }

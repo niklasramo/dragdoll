@@ -17,6 +17,10 @@ const DraggableCardMemo = memo(function DraggableCard() {
   const draggableSettings: UseDraggableSettings = useMemo(
     () => ({
       elements: () => (elementRef.current ? [elementRef.current] : []),
+      // Intentionally overrides the default positionModifiers (which include
+      // startOffsetModifier). "Center under pointer" and "keep the grab point"
+      // are mutually exclusive, so we replace start-offset with this centering
+      // modifier rather than composing with it.
       positionModifiers: [
         (change, { drag, item, phase }) => {
           // Align the dragged element so that the pointer

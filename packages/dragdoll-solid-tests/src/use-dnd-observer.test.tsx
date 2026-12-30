@@ -1,6 +1,6 @@
 import { DndObserver, DndObserverEventType } from 'dragdoll/dnd-observer';
 import { useDndObserver } from 'dragdoll-solid';
-import { type Accessor, createRoot } from 'solid-js';
+import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { flush } from './utils/flush.js';
 
@@ -203,20 +203,40 @@ describe('useDndObserver', () => {
       dispose();
     });
 
-    it('should call onDestroy callback', async () => {
-      let dispose!: () => void;
-      let observer!: Accessor<DndObserver | null>;
-      const onDestroy = vi.fn();
-
-      createRoot((d) => {
-        dispose = d;
-        observer = useDndObserver({ onDestroy });
+    it('calls the latest onDestroy once on disposal', () => {
+      const first = vi.fn();
+      const last = vi.fn();
+      const [settings, setSettings] = createSignal({ onDestroy: first });
+      const dispose = createRoot((dispose) => {
+        useDndObserver(settings);
+        return dispose;
       });
 
-      await flush();
-      emitObserverEvent(observer()!, DndObserverEventType.Destroy);
+      setSettings({ onDestroy: last });
+      expect(last).not.toHaveBeenCalled();
+      dispose();
+      expect(first).not.toHaveBeenCalled();
+      expect(last).toHaveBeenCalledExactlyOnceWith();
+    });
+
+    it('removes a cleared callback and does not repeat explicit destruction', () => {
+      const onDestroy = vi.fn();
+      const onAddDroppables = vi.fn();
+      const [enabled, setEnabled] = createSignal(true);
+      const { observer, dispose } = createRoot((dispose) => {
+        const observer = useDndObserver(() => ({
+          onDestroy,
+          onAddDroppables: enabled() ? onAddDroppables : undefined,
+        }));
+        return { observer, dispose };
+      });
+      setEnabled(false);
+      emitObserverEvent(observer()!, DndObserverEventType.AddDroppables, {});
+      expect(onAddDroppables).not.toHaveBeenCalled();
+      observer()!.destroy();
       expect(onDestroy).toHaveBeenCalledTimes(1);
       dispose();
+      expect(onDestroy).toHaveBeenCalledTimes(1);
     });
   });
 

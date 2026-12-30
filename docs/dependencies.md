@@ -3,5 +3,17 @@
 ## Key Dependencies
 
 - `eventti` - Event emitter library used for all event handling.
-- `mezr` - DOM measurement library used for element offset containers and distance calculations.
 - `tikki` - Animation ticker used for frame-based updates with read/write phase batching.
+
+DragDoll computes rectangle distances and resolves offset containers internally. These helpers follow the rendered tree across shadow boundaries.
+
+The React and Solid integrations here target DragDoll 2. React requires React and React DOM 18 or later. Solid uses `solid-js@^1.9.0` and the Solid 1 web runtime. Keep that range until a Solid 2 port is tested.
+
+## Tooling Notes
+
+- Use an up-to-date Node 24 release for development (24.22.1 or later in the 24.x line) and npm 11. CI also uses Node 24. Install with `npm ci`.
+- TypeScript 6 is the latest major supported by the current `typescript-eslint` peer range. Match `@types/node` to the CI runtime.
+- Browser tests use Vitest 5 and WebdriverIO 10. See [Testing](testing.md).
+- VitePress powers the documentation site.
+- The test runner uses Vite 8. The root overrides keep VitePress 1 on Vite 6 and use the root esbuild version throughout.
+- The docs VitePress config sets Vite's build and dependency optimizer targets to `es2022`. This keeps the docs output focused on modern browsers and avoids an esbuild 0.28.x transform failure when Vite 6's default browser target includes Safari 14.

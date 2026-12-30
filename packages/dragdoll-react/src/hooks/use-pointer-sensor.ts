@@ -95,6 +95,7 @@ export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEv
       cancelOnVisibilityChange:
         settings?.cancelOnVisibilityChange ?? PointerSensorDefaultSettings.cancelOnVisibilityChange,
       cancelOnEscape: settings?.cancelOnEscape ?? PointerSensorDefaultSettings.cancelOnEscape,
+      cancelOnResize: settings?.cancelOnResize ?? PointerSensorDefaultSettings.cancelOnResize,
       preventNativeDrag:
         settings?.preventNativeDrag ?? PointerSensorDefaultSettings.preventNativeDrag,
       preventContextMenu:

@@ -49,6 +49,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Chrome',
@@ -65,6 +66,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Firefox',
@@ -81,6 +83,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Chrome',
@@ -97,6 +100,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Firefox',
@@ -113,6 +117,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Safari',
@@ -129,6 +134,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Chrome',

@@ -1,4 +1,5 @@
 import { getWorldTransformMatrix } from './get-world-transform-matrix.js';
+import { getFlatTreeParentElement } from './shadow-dom.js';
 
 // Computes the CSS offset delta that, when added to the
 // element's current offset, positions it at (targetX,
@@ -20,7 +21,7 @@ export function getLocalOffset(
   targetY: number,
   result?: { x: number; y: number },
 ): { x: number; y: number } {
-  const parent = element.parentElement;
+  const parent = getFlatTreeParentElement(element);
   const res = result || { x: 0, y: 0 };
 
   // If no parent, fall back to simple viewport delta.

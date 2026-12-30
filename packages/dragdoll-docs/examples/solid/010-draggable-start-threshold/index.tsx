@@ -1,10 +1,7 @@
 /** @jsxImportSource solid-js */
-import { DraggableModifier, PointerSensor, startOffsetModifier } from 'dragdoll';
 import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-
-const THRESHOLD = 5;
 
 function DraggableCard() {
   let element: HTMLAnchorElement | null = null;
@@ -12,14 +9,14 @@ function DraggableCard() {
   let zIndexCounter = 1;
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
 
+  // No startPredicate or positionModifiers needed — the library defaults handle
+  // a draggable link out of the box: a plain click navigates while a drag moves
+  // it (mouse/pen distance threshold), touch long-press starts the drag (native
+  // scroll otherwise), preventClickOnEnd blocks the post-drag click, and
+  // start-offset keeps the element glued to the pointer. Customize via
+  // `createDefaultStartPredicate({ ... })`.
   const draggable = useDraggable([pointerSensor], {
     elements: () => (element ? [element] : []),
-    startPredicate: ({ event }) => {
-      const dx = event.x - event.startX;
-      const dy = event.y - event.startY;
-      return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-    },
-    positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
     onStart: () => {
       setZIndex(++zIndexCounter);
     },

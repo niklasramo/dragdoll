@@ -1,6 +1,6 @@
 {
   "name": "dragdoll",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Modular and extensible drag-and-drop system.",
   "keywords": [
     "drag",
@@ -31,7 +31,7 @@
     "./dnd-observer/advanced-collision-detector": "./dist/dnd-observer/advanced-collision-detector.js",
     "./dnd-observer/collision-detector": "./dist/dnd-observer/collision-detector.js",
     "./draggable": "./dist/draggable.js",
-    "./draggable/helpers/create-touch-delay-predicate": "./dist/draggable/helpers/create-touch-delay-predicate.js",
+    "./draggable/helpers/create-default-start-predicate": "./dist/draggable/helpers/create-default-start-predicate.js",
     "./draggable/modifiers/containment": "./dist/draggable/modifiers/containment.js",
     "./draggable/modifiers/snap": "./dist/draggable/modifiers/snap.js",
     "./draggable/plugins/auto-scroll": "./dist/draggable/plugins/auto-scroll.js",
@@ -48,6 +48,7 @@
     "./utils/get-local-offset": "./dist/utils/get-local-offset.js",
     "./utils/get-style": "./dist/utils/get-style.js",
     "./utils/get-world-transform-matrix": "./dist/utils/get-world-transform-matrix.js",
+    "./utils/text-selection-lock": "./dist/utils/text-selection-lock.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -55,7 +56,8 @@
     "dist",
     "package.json",
     "README.md",
-    "LICENSE.md"
+    "LICENSE.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
     "build": "tsdown --config ./tsdown.config.ts",
@@ -66,7 +68,6 @@
   },
   "peerDependencies": {
     "eventti": "^4.0.4",
-    "mezr": "^1.1.0",
     "tikki": "^3.0.2"
   }
 }

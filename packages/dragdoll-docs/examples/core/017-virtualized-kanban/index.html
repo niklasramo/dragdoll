@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Virtualized Kanban - Core</title>
+    <meta
+      name="description"
+      content="A core DragDoll virtualized Kanban demo with three independently scrolling columns, transform-positioned cards, layout-derived synthetic rects for mounted item droppables, one shared pointer sensor and draggable, independent column auto-scroll, empty-column drops, and cross-column sorting. This pointer-focused example omits keyboard sorting; production boards should add keyboard controls and live-region announcements."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="index.css" />
+  </head>
+  <body>
+    <main class="kanban-demo" aria-label="Virtualized Kanban board">
+      <div class="kanban-board" data-kanban-board>
+        <section
+          class="kanban-column"
+          data-column-id="todo"
+          aria-labelledby="kanban-column-title-todo"
+        >
+          <header class="kanban-column-header">
+            <h2 id="kanban-column-title-todo" class="kanban-column-title">Todo</h2>
+            <span class="kanban-header-actions">
+              <span class="kanban-count" data-column-count="todo">0</span>
+              <button
+                class="kanban-add-card"
+                type="button"
+                data-add-card="todo"
+                aria-label="Add card to Todo"
+              >
+                +
+              </button>
+            </span>
+          </header>
+          <div class="kanban-scroll" data-column-scroll>
+            <div
+              class="kanban-list"
+              data-column-list
+              role="list"
+              aria-labelledby="kanban-column-title-todo"
+            ></div>
+          </div>
+        </section>
+
+        <section
+          class="kanban-column"
+          data-column-id="doing"
+          aria-labelledby="kanban-column-title-doing"
+        >
+          <header class="kanban-column-header">
+            <h2 id="kanban-column-title-doing" class="kanban-column-title">Doing</h2>
+            <span class="kanban-header-actions">
+              <span class="kanban-count" data-column-count="doing">0</span>
+              <button
+                class="kanban-add-card"
+                type="button"
+                data-add-card="doing"
+                aria-label="Add card to Doing"
+              >
+                +
+              </button>
+            </span>
+          </header>
+          <div class="kanban-scroll" data-column-scroll>
+            <div
+              class="kanban-list"
+              data-column-list
+              role="list"
+              aria-labelledby="kanban-column-title-doing"
+            ></div>
+          </div>
+        </section>
+
+        <section
+          class="kanban-column"
+          data-column-id="done"
+          aria-labelledby="kanban-column-title-done"
+        >
+          <header class="kanban-column-header">
+            <h2 id="kanban-column-title-done" class="kanban-column-title">Done</h2>
+            <span class="kanban-header-actions">
+              <span class="kanban-count" data-column-count="done">0</span>
+              <button
+                class="kanban-add-card"
+                type="button"
+                data-add-card="done"
+                aria-label="Add card to Done"
+              >
+                +
+              </button>
+            </span>
+          </header>
+          <div class="kanban-scroll" data-column-scroll>
+            <div
+              class="kanban-list"
+              data-column-list
+              role="list"
+              aria-labelledby="kanban-column-title-done"
+            ></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="index.ts"></script>
+  </body>
+</html>

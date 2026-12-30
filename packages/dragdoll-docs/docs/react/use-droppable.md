@@ -6,12 +6,13 @@ A React hook that creates a [`Droppable`](/droppable) instance for defining drop
 
 ```tsx
 import { useMemo } from 'react';
+import type { AnyDraggable } from 'dragdoll/draggable';
 import { useDroppable } from 'dragdoll-react';
 
 function DropZone() {
   const droppableSettings = useMemo(
     () => ({
-      accept: (draggable) => {
+      accept: (draggable: AnyDraggable) => {
         // If any of the draggable's item elements have the 'foo' class, allow
         // the draggable to be dropped.
         return !!draggable.drag?.items.some((item) => item.element.classList.contains('foo'));

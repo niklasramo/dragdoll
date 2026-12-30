@@ -13,6 +13,7 @@
 import {
   AdvancedCollisionData,
   AdvancedCollisionDetector,
+  createDefaultStartPredicate,
   DndObserver,
   DraggableModifier,
   Droppable,
@@ -45,7 +46,9 @@ import { createRoot } from 'react-dom/client';
 // ---------
 
 const ITEM_COUNT = 100;
-const POINTER_START_THRESHOLD_SQ = 8 * 8;
+
+// Shared, stateless default start predicate reused by every item's sensor.
+const pointerStartPredicate = createDefaultStartPredicate<PointerSensor>();
 const SWAP_ANIM_DURATION = 150;
 const DROP_ANIM_DURATION = 150;
 const CANCEL_ANIM_DURATION = 200;
@@ -90,12 +93,6 @@ interface Shared {
 // ---------
 // Utilities
 // ---------
-
-function isAboveThreshold(x: number, y: number, sx: number, sy: number, thSq: number): boolean {
-  const dx = x - sx;
-  const dy = y - sy;
-  return dx * dx + dy * dy >= thSq;
-}
 
 function announce(el: HTMLElement | null, msg: string) {
   if (el) el.textContent = msg;
@@ -393,24 +390,15 @@ const SortableItem = memo(function SortableItem({
       dragPreview: true,
       dragPreviewContainer: () => document.getElementById('drag-container') as HTMLElement,
       dragPreviewExitTimeout: DRAG_PREVIEW_EXIT_TIMEOUT,
-      startPredicate: ({
-        event,
-      }: {
-        event: { x: number; y: number; startX: number; startY: number };
-      }) => {
-        if (a11yRef.current) return false;
-        return isAboveThreshold(
-          event.x,
-          event.y,
-          event.startX,
-          event.startY,
-          POINTER_START_THRESHOLD_SQ,
-        )
-          ? true
-          : undefined;
-      },
+      // Use the default start predicate (mouse/pen distance threshold, touch
+      // long-press, native interactive content left alone), but never start a
+      // pointer drag while an accessible keyboard drag is in progress.
+      startPredicate: (data: Parameters<typeof pointerStartPredicate>[0]) =>
+        a11yRef.current ? false : pointerStartPredicate(data),
+      // Overrides positionModifiers, so startOffsetModifier (a default
+      // modifier) must be re-included explicitly here.
       positionModifiers: [
-        startOffsetModifier as unknown as DraggableModifier<PointerSensor>,
+        startOffsetModifier,
         ((c) => {
           c.x = 0;
           return c;

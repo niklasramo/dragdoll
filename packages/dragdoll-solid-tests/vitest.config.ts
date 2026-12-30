@@ -5,11 +5,11 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [solid()],
   test: {
-    setupFiles: ['./setup.ts'],
     browser: {
       enabled: true,
       headless: true,
-      provider: webdriverio(),
+      // Vitest switches frames with the WebDriver Classic API.
+      provider: webdriverio({ capabilities: { 'wdio:enforceWebDriverClassic': true } }),
       instances: [{ browser: 'chrome' }, { browser: 'firefox' }],
     },
   },

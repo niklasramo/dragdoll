@@ -14,10 +14,10 @@ import {
   AdvancedCollisionData,
   AdvancedCollisionDetector,
   autoScrollPlugin,
+  createDefaultStartPredicate,
   DndObserver,
   DndObserverEventType,
   Draggable,
-  DraggableModifier,
   Droppable,
   PointerSensor,
   startOffsetModifier,
@@ -28,7 +28,11 @@ import {
 // ---------
 
 const ITEM_COUNT = 100;
-const POINTER_START_THRESHOLD_SQ = 8 * 8;
+
+// Shared default start predicate for every sortable item's pointer sensor. It is
+// stateless (per-gesture state lives on each sensor's predicateData), so a single
+// instance is safe to reuse across all the draggables created below.
+const pointerStartPredicate = createDefaultStartPredicate<PointerSensor>();
 const SWAP_ANIM_DURATION = 150;
 const DROP_ANIM_DURATION = 150;
 const CANCEL_ANIM_DURATION = 200;
@@ -248,18 +252,6 @@ function animatePreviewToTarget(
 // Utilities
 // ---------
 
-function isPointerDistanceAboveThreshold(
-  x: number,
-  y: number,
-  startX: number,
-  startY: number,
-  thresholdSq: number,
-): boolean {
-  const dx = x - startX;
-  const dy = y - startY;
-  return dx * dx + dy * dy >= thresholdSq;
-}
-
 function announce(message: string) {
   liveRegion.textContent = message;
 }
@@ -457,20 +449,14 @@ for (let i = 0; i < ITEM_COUNT; i++) {
       return [preview];
     },
     container: () => dragContainer,
-    startPredicate: ({ event }) => {
-      if (a11yDrag) return false;
-      return isPointerDistanceAboveThreshold(
-        event.x,
-        event.y,
-        event.startX,
-        event.startY,
-        POINTER_START_THRESHOLD_SQ,
-      )
-        ? true
-        : undefined;
-    },
+    // Use the default start predicate (distance threshold on mouse/pen, touch
+    // long-press, native interactive content left alone), but never start a
+    // pointer drag while an accessible keyboard drag is in progress.
+    startPredicate: (data) => (a11yDrag ? false : pointerStartPredicate(data)),
+    // This example overrides positionModifiers, so it must re-include
+    // startOffsetModifier explicitly (it's a default modifier otherwise).
     positionModifiers: [
-      startOffsetModifier as unknown as DraggableModifier<PointerSensor>,
+      startOffsetModifier,
       (change) => {
         change.x = 0;
         return change;

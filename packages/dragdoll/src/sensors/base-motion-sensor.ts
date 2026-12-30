@@ -63,7 +63,9 @@ export class BaseMotionSensor<E extends BaseMotionSensorEvents = BaseMotionSenso
   protected _start(data: BaseSensorDataArg<E['start']>) {
     if (this.isDestroyed || this.drag) return;
     super._start(data);
-    ticker.on(tickerPhases.read, this._tick, this._tick);
+    if (this.drag) {
+      ticker.on(tickerPhases.read, this._tick, this._tick);
+    }
   }
 
   protected _end(data: BaseSensorDataArg<E['end']>) {

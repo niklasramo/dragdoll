@@ -3,6 +3,7 @@
     "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "module": "NodeNext",
     "target": "ES2022",
+    "types": [],
     "removeComments": true,
     "stripInternal": true,
     "strict": true,

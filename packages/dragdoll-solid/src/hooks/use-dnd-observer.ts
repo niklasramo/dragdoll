@@ -1,11 +1,10 @@
 import type { DndObserverEventCallbacks, DndObserverOptions } from 'dragdoll/dnd-observer';
 import { DndObserver, DndObserverEventType } from 'dragdoll/dnd-observer';
 import type { CollisionData } from 'dragdoll/dnd-observer/collision-detector';
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
+import { createEffect, createMemo, onCleanup } from 'solid-js';
 import { isServer } from 'solid-js/web';
 import type { MaybeAccessor } from '../utils/maybe-accessor.js';
 import { resolveMaybeAccessor } from '../utils/maybe-accessor.js';
-import { useDndObserverCallback } from './use-dnd-observer-callback.js';
 
 export interface UseDndObserverSettings<T extends CollisionData = CollisionData> {
   collisionDetector?: DndObserverOptions<T>['collisionDetector'];
@@ -30,96 +29,41 @@ export function useDndObserver<T extends CollisionData = CollisionData>(
   const settings = createMemo(() => resolveMaybeAccessor(settingsInput));
   const collisionDetector = createMemo(() => settings()?.collisionDetector);
 
-  // Create the observer synchronously so it is available before
-  // children mount. This is critical because children (draggables,
-  // droppables) register with the observer during their setup,
-  // which happens before effects run.
-  let currentInstance = new DndObserver<T>({
-    collisionDetector: untrack(collisionDetector),
-  });
-  const [dndObserver, setDndObserver] = createSignal<DndObserver<T> | null>(currentInstance);
-  let appliedCollisionDetector = untrack(collisionDetector);
-
-  // Recreate the observer when the collision detector changes.
-  createEffect(() => {
-    const cd = collisionDetector();
-    if (cd === appliedCollisionDetector) return;
-    appliedCollisionDetector = cd;
-    currentInstance.destroy();
-    currentInstance = new DndObserver<T>({ collisionDetector: cd });
-    setDndObserver(currentInstance);
+  // The observer must exist synchronously when children register.
+  const dndObserver = createMemo(() => {
+    const observer = new DndObserver<T>({ collisionDetector: collisionDetector() });
+    onCleanup(() => observer.destroy());
+    return observer;
   });
 
-  // Clean up on disposal.
-  onCleanup(() => {
-    currentInstance.destroy();
-  });
+  // The observer owns these listeners and removes them after emitting destroy.
+  // Effect cleanup would detach them before the owner disposes the observer.
+  const listenerId = Symbol();
+  function bind<K extends keyof DndObserverEventCallbacks<T>>(
+    type: K,
+    getCallback: () => DndObserverEventCallbacks<T>[K] | undefined,
+  ) {
+    const callback = createMemo(getCallback);
+    createEffect(() => {
+      const observer = dndObserver();
+      const listener = callback();
+      if (observer.isDestroyed) return;
+      if (listener) observer.on(type, listener, listenerId);
+      else observer.off(type, listenerId);
+    });
+  }
 
-  useDndObserverCallback(
-    DndObserverEventType.Start,
-    createMemo(() => settings()?.onStart),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.Move,
-    createMemo(() => settings()?.onMove),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.Enter,
-    createMemo(() => settings()?.onEnter),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.Leave,
-    createMemo(() => settings()?.onLeave),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.Collide,
-    createMemo(() => settings()?.onCollide),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.End,
-    createMemo(() => settings()?.onEnd),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.AddDraggables,
-    createMemo(() => settings()?.onAddDraggables),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.RemoveDraggables,
-    createMemo(() => settings()?.onRemoveDraggables),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.AddDroppables,
-    createMemo(() => settings()?.onAddDroppables),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.RemoveDroppables,
-    createMemo(() => settings()?.onRemoveDroppables),
-    dndObserver,
-  );
-
-  useDndObserverCallback(
-    DndObserverEventType.Destroy,
-    createMemo(() => settings()?.onDestroy),
-    dndObserver,
-  );
+  bind(DndObserverEventType.Start, () => settings()?.onStart);
+  bind(DndObserverEventType.Move, () => settings()?.onMove);
+  bind(DndObserverEventType.Enter, () => settings()?.onEnter);
+  bind(DndObserverEventType.Leave, () => settings()?.onLeave);
+  bind(DndObserverEventType.Collide, () => settings()?.onCollide);
+  bind(DndObserverEventType.End, () => settings()?.onEnd);
+  bind(DndObserverEventType.AddDraggables, () => settings()?.onAddDraggables);
+  bind(DndObserverEventType.RemoveDraggables, () => settings()?.onRemoveDraggables);
+  bind(DndObserverEventType.AddDroppables, () => settings()?.onAddDroppables);
+  bind(DndObserverEventType.RemoveDroppables, () => settings()?.onRemoveDroppables);
+  bind(DndObserverEventType.Destroy, () => settings()?.onDestroy);
 
   return dndObserver;
 }

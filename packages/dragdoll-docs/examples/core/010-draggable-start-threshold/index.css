@@ -21,13 +21,15 @@ body {
   font-size: 16px;
   font-weight: 600;
 
-  /* Prevent touch scrolling - REQUIRED for touch dragging */
-  touch-action: none;
+  /* Native scroll/zoom stays available on touch (via base.css's
+     `touch-action: manipulation`) until the long-press starts a drag. */
 
   /* Prevent tap highlight on mobile */
   -webkit-tap-highlight-color: transparent;
 
-  /* Prevent long-press context menu on mobile */
+  /* Suppress iOS Safari's long-press callout (Copy / Look Up menu).
+     createDefaultStartPredicate already handles the `contextmenu`
+     event used by other browsers. */
   -webkit-touch-callout: none;
 
   & svg {

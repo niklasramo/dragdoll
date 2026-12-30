@@ -51,7 +51,7 @@ function usePointerSensor<E extends PointerSensorEvents = PointerSensorEvents>(
 type settings = Partial<PointerSensorSettings>;
 ```
 
-Configuration settings for the pointer sensor. See core [PointerSensor settings](/pointer-sensor#settings) for all available settings.
+Configuration settings for the pointer sensor. See core [PointerSensor settings](/pointer-sensor#settings) for all available settings. Changes to `cancelOnResize` also apply to a drag already in progress.
 
 > [!WARNING]
 > You **MUST** memoize the settings object (e.g. with `useMemo`) to prevent unnecessary re-evaluations and performance issues.

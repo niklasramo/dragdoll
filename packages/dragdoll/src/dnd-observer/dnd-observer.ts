@@ -7,6 +7,7 @@ import type { SensorEventListenerId } from '../sensors/sensor.js';
 import { SensorEventType } from '../sensors/sensor.js';
 import { ticker, tickerPhases } from '../singletons/ticker.js';
 import type { Writeable } from '../types.js';
+import { addShadowRoots } from '../utils/shadow-dom.js';
 import type { CollisionData } from './collision-detector.js';
 import { CollisionDetector } from './collision-detector.js';
 
@@ -128,7 +129,7 @@ export class DndObserver<T extends CollisionData = CollisionData> {
   // Keep track of all active draggables and their drag data.
   protected _drags: Map<AnyDraggable, DndObserverInternalDragData<T>>;
 
-  // Used for all all event listeners and scroll ticker listener.
+  // Shared by the event listeners and the scheduled rectangle update.
   protected _listenerId: symbol;
 
   // The current collision detection function.
@@ -139,6 +140,10 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     [K in keyof DndObserverEventCallbacks<T>]: DndObserverEventCallbacks<T>[K];
   }>;
 
+  protected _scrollRoots: Set<ShadowRoot>;
+
+  protected _scrollWindows: Set<Window>;
+
   constructor(options: DndObserverOptions<T> = {}) {
     const { collisionDetector } = options;
 
@@ -148,9 +153,10 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     this._drags = new Map();
     this._listenerId = Symbol();
     this._emitter = new Emitter();
+    this._scrollRoots = new Set();
+    this._scrollWindows = new Set();
 
     // Bind methods.
-    this._onScroll = this._onScroll.bind(this);
     this.updateDroppableClientRects = this.updateDroppableClientRects.bind(this);
 
     // Create the collision detector.
@@ -214,6 +220,54 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     return targets;
   }
 
+  protected _listenForScroll = (root: ShadowRoot | Window) => {
+    root.addEventListener('scroll', this._onScrollOrResize, SCROLL_LISTENER_OPTIONS);
+  };
+
+  protected _addScrollElement(element: Element | ShadowRoot | Window, visited: Set<Element>) {
+    const ownerWindow = 'ownerDocument' in element ? element.ownerDocument.defaultView : element;
+    if (ownerWindow && !this._scrollWindows.has(ownerWindow)) {
+      this._scrollWindows.add(ownerWindow);
+      this._listenForScroll(ownerWindow);
+      ownerWindow.addEventListener('resize', this._onScrollOrResize);
+    }
+    if ('ownerDocument' in element) {
+      addShadowRoots(element, this._scrollRoots, visited, this._listenForScroll);
+    }
+  }
+
+  protected _bindScrollListeners(draggable: AnyDraggable) {
+    const visited = new Set<Element>();
+    const drag = draggable.drag;
+    if (drag) {
+      for (const item of drag.items) {
+        this._addScrollElement(item.element, visited);
+        if (item.dragContainer !== item.elementContainer) {
+          this._addScrollElement(item.dragContainer, visited);
+        }
+      }
+      const sensorElement = (drag.sensor as { element?: Element | Window }).element;
+      if (sensorElement) this._addScrollElement(sensorElement, visited);
+    }
+    if (this._drags.size === 1) {
+      for (const droppable of this.droppables.values()) {
+        if (droppable.element) this._addScrollElement(droppable.element, visited);
+      }
+    }
+  }
+
+  protected _unbindScrollListeners() {
+    this._scrollWindows.forEach((eventWindow) => {
+      eventWindow.removeEventListener('scroll', this._onScrollOrResize, SCROLL_LISTENER_OPTIONS);
+      eventWindow.removeEventListener('resize', this._onScrollOrResize);
+    });
+    this._scrollRoots.forEach((root) => {
+      root.removeEventListener('scroll', this._onScrollOrResize, SCROLL_LISTENER_OPTIONS);
+    });
+    this._scrollWindows.clear();
+    this._scrollRoots.clear();
+  }
+
   protected _onDragPrepareStart(draggable: AnyDraggable) {
     // Make sure the draggable is registered.
     if (!this.draggables.has(draggable.id)) return;
@@ -269,16 +323,12 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     if (this._drags.size === 1) {
       this.updateDroppableClientRects();
     }
+    this._bindScrollListeners(draggable);
 
     // Run collision detection for the draggable. Note that we just compute the
     // collisions here, but don't _yet_ emit the collisions events, we do that
     // part after emitting the start event.
     this._computeCollisions(draggable);
-
-    // Add scroll listener if this is the first dragged draggable.
-    if (this._drags.size === 1) {
-      window.addEventListener('scroll', this._onScroll, SCROLL_LISTENER_OPTIONS);
-    }
   }
 
   protected _onDragStart(draggable: AnyDraggable) {
@@ -334,8 +384,10 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     this.removeDraggables([draggable]);
   }
 
-  protected _onScroll = () => {
+  protected _onScrollOrResize = () => {
     if (this._drags.size === 0) return;
+
+    this._collisionDetector['_onScrollOrResize']();
 
     // Queue droppable client rects update.
     ticker.once(tickerPhases.read, this.updateDroppableClientRects, this._listenerId);
@@ -392,10 +444,10 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     ticker.off(tickerPhases.read, drag._cd.tickerId);
     ticker.off(tickerPhases.write, drag._cd.tickerId);
 
-    // Remove scroll ticker and listener if this was the last dragged draggable.
+    // Remove the scheduled update and listeners after the last drag.
     if (!this._drags.size) {
       ticker.off(tickerPhases.read, this._listenerId);
-      window.removeEventListener('scroll', this._onScroll, SCROLL_LISTENER_OPTIONS);
+      this._unbindScrollListeners();
     }
   }
 
@@ -423,10 +475,10 @@ export class DndObserver<T extends CollisionData = CollisionData> {
 
     // NB: Running collision detection will mutate the collision data of the
     // current collisions of the draggable (since we use object pool objects
-    // directly for memory efficiency), so if we need to compare the current and
-    // next collisions we need to cache the current collisions before running
-    // the detection. But, we don't need to do that now, we just care about the
-    // previous colliding droppables so this is fine.
+    // directly for memory efficiency), so if we need to compare the current
+    // and next collisions we need to cache the current collisions before
+    // running the detection. But, we don't need to do that now, we just care
+    // about the previous colliding droppables so this is fine.
     this._collisionDetector.detectCollisions(draggable, cd.targets, cd.collisions);
 
     // Mark collision detection as computed.
@@ -453,9 +505,6 @@ export class DndObserver<T extends CollisionData = CollisionData> {
       default:
         break;
     }
-
-    // Mark collision detection as emitting.
-    cd.phase = CollisionDetectionPhase.Emitting;
 
     const emitter = this._emitter;
     const collisions = cd.collisions;
@@ -489,15 +538,17 @@ export class DndObserver<T extends CollisionData = CollisionData> {
       contacts.add(droppable);
       if (prevContacts.has(droppable)) {
         persistedContacts.add(droppable);
-        // Let's remove the droppable from the previous
-        // colliding droppables set, this way the removed
-        // collisions will be the ones that are left in the
-        // previous colliding droppables set.
+        // Let's remove the droppable from the previous colliding droppables
+        // set, this way the removed collisions will be the ones that are left
+        // in the previous colliding droppables set.
         prevContacts.delete(droppable);
       } else {
         addedContacts.add(droppable);
       }
     }
+
+    // Mark collision detection as emitting.
+    cd.phase = CollisionDetectionPhase.Emitting;
 
     // Emit "leave" events.
     if (prevContacts.size && emitter.listenerCount(DndObserverEventType.Leave)) {
@@ -722,6 +773,7 @@ export class DndObserver<T extends CollisionData = CollisionData> {
     if (this.isDestroyed) return;
 
     const addedDroppables = new Set<Droppable>();
+    const visited = this._drags.size ? new Set<Element>() : null;
 
     for (const droppable of droppables) {
       // Make sure the droppable is not registered.
@@ -732,6 +784,10 @@ export class DndObserver<T extends CollisionData = CollisionData> {
 
       // Add the droppable to the droppable map.
       (this.droppables as Map<DroppableId, Droppable>).set(droppable.id, droppable);
+
+      if (visited && droppable.element) {
+        this._addScrollElement(droppable.element, visited);
+      }
 
       // Bind the destroy event listener.
       droppable.on(

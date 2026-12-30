@@ -8,7 +8,10 @@ How the `Draggable` class ensures that dragged elements move in the correct dire
 
 Pointer events report coordinates in **viewport space** (`clientX`/`clientY`). But a dragged element may live inside parents with `scale`, `rotate`, `skew`, or 3D transforms. In that context, a 1 px pointer movement to the right does **not** correspond to a 1 px CSS `translateX` — it depends on the entire ancestor transform chain.
 
-The library solves this analytically using matrix math. No trial-and-error DOM probing is needed.
+The drag pipeline solves this analytically using matrix math. Transform resolution normally stays
+inside native matrix APIs. A detached measurement element is available only as a drag-start
+compatibility fallback when the rendering engine accepts newer transform syntax that its JavaScript
+matrix APIs cannot yet resolve.
 
 ---
 
@@ -39,48 +42,96 @@ Before any movement happens, the `DraggableDragItem` constructor captures the el
 At drag start the element's current transform state is captured into three pieces:
 
 ```ts
-const individualTransforms = getElementTransformString(element, true);
+const individualMatrix = new DOMMatrix();
+if (style.translate !== 'none' || style.rotate !== 'none' || style.scale !== 'none') {
+  getElementTransformMatrix(element, individualMatrix, true, style);
+}
+const hasIndividualTransform = !individualMatrix.isIdentity;
 
 this.elementTransformOrigin = parseTransformOrigin(style.transformOrigin);
-this.elementTransformMatrix = new DOMMatrix().setMatrixValue(
-  individualTransforms + style.transform,
-);
-this.elementOffsetMatrix = new DOMMatrix(individualTransforms).invertSelf();
+this.elementOffsetMatrix = new DOMMatrix();
+if (hasIndividualTransform) {
+  this.elementOffsetMatrix.multiplySelf(individualMatrix).invertSelf();
+}
+this.elementTransformMatrix = individualMatrix;
+
+if (style.transform !== 'none') {
+  if (hasIndividualTransform) {
+    normalTransformMatrix.setMatrixValue(style.transform);
+    this.elementTransformMatrix.multiplySelf(normalTransformMatrix);
+  } else {
+    this.elementTransformMatrix.setMatrixValue(style.transform);
+  }
+}
 ```
 
 - **`elementTransformOrigin`**: The parsed `transform-origin` (`x`, `y`, `z` in pixels).
 - **`elementTransformMatrix`**: The full combined transform — individual properties (`translate`, `rotate`, `scale`) concatenated with the `transform` property. This is the element's complete original transform.
 - **`elementOffsetMatrix`**: The **inverse** of just the individual properties (`translate`, `rotate`, `scale`). This is used later to cancel them out so they don't double-apply (see step 3.7).
 
-#### 1.2. Element Transform String
+#### 1.2. Individual Transform Normalization and Resolution
 
-**File:** `get-element-transform-string.ts`
+**Files:** `get-normalized-element-transform-string.ts`, `get-element-transform-matrix.ts`,
+`resolve-transform-string.ts`, `get-element-transform-string.ts`
 
 CSS has both individual transform properties (`translate`, `rotate`, `scale`) and the legacy `transform` property. The browser applies them in a fixed order: **translate -> rotate -> scale -> transform**. This function concatenates them in that order, producing a single transform string.
 
 When called with `ignoreNormalTransform = true`, it returns only the individual properties. This is how `elementOffsetMatrix` captures just the individual transforms.
 
-Percentage values in `translate` are converted to pixels using the element's intrinsic dimensions.
+Computed individual properties need normalization before `DOMMatrix` can consume them:
+
+- A bounded scanner splits only on top-level CSS whitespace, preserving nested `calc()`, `min()`,
+  `max()`, and `clamp()` expressions.
+- Every percentage token in the X or Y translation is resolved against that axis of the element's
+  used transform reference box. All five `transform-box` keywords are honored for `HTMLElement`
+  and `SVGSVGElement`; ordinary CSS layout boxes map `content-box`/`fill-box` to content geometry
+  and `border-box`/`stroke-box`/`view-box` to border geometry. Table-wrapper and current
+  engine-specific used-value behavior are detected against rendered geometry so the normalized
+  matrix follows the browser actually performing the drag.
+- Reference-box dimensions are read lazily only for axes containing percentages. The common path
+  uses computed dimensions without `getBoundingClientRect()`; integer layout dimensions are read
+  only when a classic scrollbar gutter is possible. Safari excludes the gutter from the content
+  reference box. Its computed content size already excludes it, so only border-box sizing needs
+  a deduction for that reference box. Computations preserve subpixel values even when the
+  renderer snaps the reference box to device pixels. Rare table and `stroke-box` compatibility probes are cached once per document and
+  never run in drag move frames.
+- Keyword rotation axes become `rotateX()`, `rotateY()`, or `rotate()`. Numeric axes become
+  `rotate3d()`.
+- One/two-component scale uses `scale()` and three-component scale uses `scale3d()`.
+
+Internal callers resolve the normalized list directly into a reusable matrix. Resolution follows a
+capability ladder: `DOMMatrix` first, functional CSS Typed OM second when available, and finally an
+isolated measurement element when CSS accepts a value that neither JavaScript API can resolve. The
+last route performs a style write and computed-style read, but it is cold setup work only. The node
+is reused per document, attached only for the read, and removed in `finally`.
+
+The common case avoids this machinery entirely: elements without individual transforms keep their
+fresh identity matrices, identity matrices are not copied or inverted, and untransformed ancestors
+are skipped before matrix normalization.
+
+The public `getElementTransformString()` utility uses the same normalizer. Simple values remain a
+readable function list. Values containing nested numeric functions may be returned as an equivalent
+`matrix()` or `matrix3d()` serialization.
 
 #### 1.3. Computing World Transform Matrices
 
 **File:** `draggable-drag-item.ts` — `_updateContainerMatrices()`
 
-For each container (the element's original parent and the drag container), the library computes a world transform matrix and its inverse, then caches both:
+For each container (the element's original parent and the drag container), the library computes a world transform matrix and its inverse, then caches both. A literal `ShadowRoot` is represented by its host for coordinate math while the literal root remains the ownership/restoration target:
 
 ```ts
-[this.elementContainer, this.dragContainer].forEach((container) => {
+[this._elementContainerElement, this._dragContainerElement].forEach((container) => {
   if (!this._matrixCache.isValid(container)) {
     const matrices = this._matrixCache.get(container) || [new DOMMatrix(), new DOMMatrix()];
     const [matrix, inverseMatrix] = matrices;
     getWorldTransformMatrix(container, matrix);
-    inverseMatrix.setMatrixValue(matrix.toString()).invertSelf();
+    resetMatrix(inverseMatrix).multiplySelf(matrix).invertSelf();
     this._matrixCache.set(container, matrices);
   }
 });
 ```
 
-The `[worldMatrix, inverseWorldMatrix]` pair for each container is stored in a shared cache on the `DraggableDrag` instance (see Caching Strategy below). If multiple drag items share the same container, the matrix is computed only once.
+The `[worldMatrix, inverseWorldMatrix]` pair for each coordinate element is stored in a shared cache on the `DraggableDrag` instance (see Caching Strategy below). If multiple drag items share the same coordinate element, the matrix is computed only once.
 
 #### 1.4. World Transform Matrix
 
@@ -90,25 +141,24 @@ The world transform matrix is the accumulated product of every ancestor's transf
 
 ```ts
 while (currentElement) {
-  const transformString = getElementTransformString(currentElement);
-  if (transformString) {
-    MATRIX.setMatrixValue(transformString);
+  const style = getStyle(currentElement);
+  if (
+    style.display !== 'contents' &&
+    ((style.translate && style.translate !== 'none') ||
+      (style.rotate && style.rotate !== 'none') ||
+      (style.scale && style.scale !== 'none') ||
+      (style.transform && style.transform !== 'none'))
+  ) {
+    getElementTransformMatrix(currentElement, MATRIX, false, style);
     if (!MATRIX.isIdentity) {
-      const { transformOrigin } = getStyle(currentElement);
-      const { x, y, z } = parseTransformOrigin(transformOrigin);
-      if (z === 0) {
-        MATRIX.setMatrixValue(
-          `translate(${x}px,${y}px) ${MATRIX} translate(${x * -1}px,${y * -1}px)`,
-        );
-      } else {
-        MATRIX.setMatrixValue(
-          `translate3d(${x}px,${y}px,${z}px) ${MATRIX} translate3d(${x * -1}px,${y * -1}px,${z * -1}px)`,
-        );
-      }
+      const { x, y, z } = parseTransformOrigin(style.transformOrigin);
+      MATRIX.translateSelf(-x, -y, -z);
+      originMatrix.setMatrixValue('scale(1)').translateSelf(x, y, z);
+      MATRIX.preMultiplySelf(originMatrix);
       result.preMultiplySelf(MATRIX);
     }
   }
-  currentElement = currentElement.parentElement;
+  currentElement = getFlatTreeParentElement(currentElement);
 }
 ```
 
@@ -116,6 +166,8 @@ Key details:
 
 - Uses `preMultiplySelf` because CSS transforms compose right-to-left (innermost child applies first visually, outermost ancestor is the leftmost matrix factor).
 - Wraps each element's transform with `translate(origin) ... translate(-origin)` to account for `transform-origin`. This mirrors how the browser applies transforms internally.
+- Traverses the exposed flat tree: an assigned slot first, then the DOM parent, then a shadow host. This includes open-root slot wrappers and lets a direct closed-root child reach its host without exposing the root.
+- Ignores transform declarations on `display: contents` nodes because they do not generate a box and the browser does not apply those transforms.
 - The result is a single `DOMMatrix` that maps from the element's local coordinate space to viewport space.
 
 #### 1.5. Computing Container Offset
@@ -126,7 +178,7 @@ When an element is reparented to a different drag container during drag, the lib
 
 Two strategies depending on the transform type:
 
-- **Warped matrices** (scale, rotate, skew, 3D): Appends a temporary invisible measure element into the offset container with the inverse transform applied, measures its `getBoundingClientRect()`, then removes it. This is the only way to get subpixel-accurate coordinates when the container has a non-trivial transform.
+- **Warped matrices** (scale, rotate, skew, 3D): Appends a temporary invisible measure element into the offset container with the inverse transform applied, measures its `getBoundingClientRect()`, then removes it. If the offset container is a shadow host, the probe goes into the item's own shadow root or the host's exposed root. An unslotted light-DOM probe has no layout box and would return zero coordinates.
 - **Simple 2D translations**: Subtracts `m41`/`m42` (the translation components) from the client offset, avoiding any DOM manipulation.
 
 The `isMatrixWarped()` utility detects which case applies by checking whether any matrix component other than `m41`/`m42` differs from the identity.
@@ -308,9 +360,12 @@ Falls back to a simple `dx`/`dy` if the determinant is near zero (degenerate/col
 
 Transform computations are expensive and the same values are often needed for multiple items in the same drag. The caching system avoids redundant work:
 
-- **Matrix cache** (`_matrixCache` on `DraggableDrag`): Stores `[worldMatrix, inverseWorldMatrix]` pairs keyed by container element. Shared across all `DraggableDragItem` instances in a drag. Uses `ObjectCache` with validation tracking — matrices can be invalidated without clearing the cached `DOMMatrix` objects (avoids GC churn from re-allocating matrices).
+- **Matrix cache** (`_matrixCache` on `DraggableDrag`): Stores `[worldMatrix, inverseWorldMatrix]` pairs keyed by coordinate element. A literal `ShadowRoot` maps to its host, while a currently slotted source maps through its exposed slot. The cache is shared across all `DraggableDragItem` instances in a drag and uses `ObjectCache` validation so matrices can be invalidated without reallocating them.
 - **Client offset cache** (`_clientOffsetCache`): Same pattern for offset container positions.
 - **Module-level singletons** (`ELEMENT_MATRIX`, `TEMP_MATRIX`, `MATRIX`): Reused across all `applyPosition` calls. Zero allocations in the hot path. See [Performance Patterns #4](performance-patterns.md) for details.
+- **Resolver elements**: At most one detached compatibility resolver is retained per `Document` in
+  a `WeakMap`. It is used only if both native JavaScript matrix routes reject syntax that CSS itself
+  accepts; it is never used during move frames.
 
 ---
 
@@ -349,7 +404,7 @@ For the rare case where perspective-aware dragging is truly needed, a custom `ap
 
 #### `perspective` CSS Property
 
-The `perspective` CSS property (set on a parent, e.g., `perspective: 500px`) is **not read** from computed styles. The library reads `translate`, `rotate`, `scale`, and `transform` via `getElementTransformString`, but never reads the `perspective` property. Since `perspective` is separate from `transform` in the CSS spec (it is not reflected in `getComputedStyle().transform`), it is invisible to the world matrix computation. The dragged element will drift from the pointer.
+The `perspective` CSS property (set on a parent, e.g., `perspective: 500px`) is **not read** from computed styles. The library reads `translate`, `rotate`, `scale`, and `transform` through its transform resolver, but never reads the `perspective` property. Since `perspective` is separate from `transform` in the CSS spec (it is not reflected in `getComputedStyle().transform`), it is invisible to the world matrix computation. The dragged element will drift from the pointer.
 
 #### `perspective()` Transform Function
 

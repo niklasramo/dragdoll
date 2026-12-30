@@ -242,12 +242,14 @@ type updateDroppableClientRects = () => void;
 
 Updates the cached client rectangles for all registered droppables.
 
-Droppable rects are recomputed automatically on each collision detection cycle (every drag move). However, if you provide a custom [`computeClientRect`](/droppable#computeclientrect) on your droppables whose output depends on external state (e.g., computing rects arithmetically from item indices), you must call this method whenever that state changes — for example, after reordering DOM elements or when the layout shifts due to scrolling.
+Collision detection reads cached rectangle data; it does not remeasure every draggable and droppable on every move. Draggable item rectangles are measured at drag start and their positions are advanced arithmetically as movement is processed. Each Droppable owns a separate cached rectangle that is updated by [`updateClientRect()`](/droppable#updateclientrect).
+
+DndObserver refreshes all registered droppable rectangles when a drag process starts and when it observes scrolling or an owner window resizing during an active drag. It does not refresh them on every pointer or keyboard move. If layout or external state changes a droppable rectangle without a scroll or resize event—for example, sortable items move to make space—you must refresh the affected droppables before requesting another collision pass.
 
 **When you must call this manually:**
 
 - After any DOM mutation that changes a droppable's layout position (e.g., reordering list items in a sortable)
-- After scroll events if your custom `computeClientRect` depends on viewport-relative positions
+- After external state used by a custom `computeClientRect` changes without triggering a scroll or resize
 
 **Example**
 
@@ -256,10 +258,8 @@ Droppable rects are recomputed automatically on each collision detection cycle (
 moveItemAnimated(currentIdx, targetIdx);
 dndObserver.updateDroppableClientRects();
 
-// During scroll if droppable rects depend on scroll position:
-window.addEventListener('scroll', () => {
-  dndObserver.updateDroppableClientRects();
-});
+// Queue a collision pass against the refreshed caches.
+dndObserver.detectCollisions();
 ```
 
 ### detectCollisions
@@ -269,6 +269,8 @@ type detectCollisions = (draggable?: AnyDraggable) => void;
 ```
 
 Queues collision detection for either a specific draggable, or for all currently active draggables when called without an argument. This compares current and new collisions and emits the appropriate events (`enter`, `leave`, `collide`).
+
+The queued read-phase pass consumes the current Draggable and Droppable rectangle caches. It does not refresh droppable rectangles, so call `droppable.updateClientRect()` or `updateDroppableClientRects()` first when layout-dependent target rectangles have changed.
 
 **Example**
 

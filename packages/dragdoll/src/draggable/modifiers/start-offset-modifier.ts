@@ -13,17 +13,20 @@ export interface StartOffsetSensor extends Sensor<StartOffsetSensorEvents> {
   } | null;
 }
 
-export const startOffsetModifier: DraggableModifier<StartOffsetSensor> = (
-  change,
-  { phase, drag },
-) => {
+// Typed against the base `Sensor` (it only reads optional `startX`/`startY`), so
+// it satisfies `DraggableModifier<S>` for any sensor and can be used as a default
+// position modifier or composed cast-free. The optional fields are read
+// defensively since the base sensor event/drag types don't declare them.
+export const startOffsetModifier: DraggableModifier<Sensor> = (change, { phase, drag }) => {
   if (phase === 'start') {
-    const startX = drag.sensor.drag?.startX ?? drag.startEvent.startX;
-    const startY = drag.sensor.drag?.startY ?? drag.startEvent.startY;
+    const sensorDrag = (drag.sensor as StartOffsetSensor).drag;
+    const startEvent = drag.startEvent as StartOffsetSensorEvents['start'];
+    const startX = sensorDrag?.startX ?? startEvent.startX;
+    const startY = sensorDrag?.startY ?? startEvent.startY;
 
     if (startX !== undefined && startY !== undefined) {
-      change.x += drag.startEvent.x - startX;
-      change.y += drag.startEvent.y - startY;
+      change.x += startEvent.x - startX;
+      change.y += startEvent.y - startY;
     }
   }
   return change;

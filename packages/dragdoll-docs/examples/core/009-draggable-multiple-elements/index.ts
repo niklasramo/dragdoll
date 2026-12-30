@@ -1,4 +1,15 @@
-import { Draggable, KeyboardMotionSensor, PointerSensor } from 'dragdoll';
+import {
+  createDefaultStartPredicate,
+  Draggable,
+  KeyboardMotionSensor,
+  PointerSensor,
+} from 'dragdoll';
+
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling working and stops the browser from cancelling the drag when it would
+// otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
 
 const draggableElements = [...document.querySelectorAll('.draggable')] as HTMLElement[];
 
@@ -10,9 +21,9 @@ draggableElements.forEach((element) => {
     elements: () => {
       return [element, ...otherElements];
     },
-    startPredicate: () => {
-      return !element.classList.contains('dragging');
-    },
+    // Don't re-start while already dragging; otherwise defer to the default.
+    startPredicate: (data) =>
+      element.classList.contains('dragging') ? false : defaultPredicate(data),
     onStart: (drag) => {
       drag.items.forEach((item) => {
         item.element.classList.add('dragging');

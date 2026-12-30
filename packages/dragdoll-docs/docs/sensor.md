@@ -1,27 +1,21 @@
 # Sensor
 
-A sensor, in the context of DragDoll, is conceptually a constrained event emitter, which implements the [`Sensor`](https://github.com/niklasramo/dragdoll/blob/main/packages/dragdoll/src/sensors/sensor.ts) interface. The point of sensors is to normalize any kind of signals/events (e.g. DOM events) into unified drag events, which can then be used as input for other systems that need to implement drag behavior.
+A sensor, in the context of DragDoll, is conceptually a constrained event emitter, which implements the [`Sensor`](https://github.com/niklasramo/dragdoll/blob/main/packages/dragdoll/src/sensors/sensor.ts) contract. The point of sensors is to normalize any kind of signals/events (e.g. DOM events) into unified drag events, which can then be used as input for other systems that need to implement drag behavior.
 
-DragDoll provides a TypeScript interface for validating base functionality of a sensor. Your custom sensor can extend the Sensor API as much as it needs as long as it doesn't break it.
+DragDoll provides an abstract TypeScript class that defines what a sensor must implement. Your custom sensor can extend the Sensor API as much as it needs as long as it doesn't break it.
 
 Internally DragDoll uses [`Eventti`](https://github.com/niklasramo/eventti) to implement all of the event emitting, which is why the [`on`](#on) and [`off`](#off) method semantics are modeled after Eventti's [`Emitter API`](https://github.com/niklasramo/eventti?tab=readme-ov-file#emitter-api).
 
 ```ts
-import { Sensor, SensorEvents } from 'dragdoll/sensors';
+import { BaseSensor } from 'dragdoll/sensors/base';
 
-class CustomSensor<E extends SensorEvents = SensorEvents> implements Sensor<E> {
-  declare _events_type: E;
-  on(type, listener, listenerId) {
-    // ...
+// BaseSensor supplies the Sensor event and lifecycle methods.
+class CustomSensor extends BaseSensor {
+  begin(x: number, y: number) {
+    this._start({ type: 'start', x, y });
   }
-  off(type, listenerId) {
-    // ...
-  }
-  cancel() {
-    // ...
-  }
-  destroy() {
-    // ...
+  finish(x: number, y: number) {
+    this._end({ type: 'end', x, y });
   }
 }
 ```

@@ -8,9 +8,10 @@ A React hook that tracks the active drag preview state for a specific [`Draggabl
 ## Usage
 
 ```tsx
+import type { AnyDraggable } from 'dragdoll/draggable';
 import { useDragPreview } from 'dragdoll-react';
 
-function CustomPreview({ draggable }) {
+function CustomPreview({ draggable }: { draggable: AnyDraggable | null }) {
   const state = useDragPreview(draggable);
 
   if (!state) return null;
@@ -68,7 +69,7 @@ The original source elements that were passed to the [`elements`](/react/use-dra
 
 #### proxies
 
-The proxy DOM elements that receive drag movements. These are created automatically when `dragPreview: true` is set and are appended to the drag preview container (`document.body` by default).
+The proxy DOM elements that receive drag movements. These are created automatically when `dragPreview: true` is set and are appended to the drag preview container (the source element's `ownerDocument.body` by default).
 
 #### exiting
 

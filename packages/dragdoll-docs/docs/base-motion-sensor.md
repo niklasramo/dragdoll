@@ -84,7 +84,7 @@ class CustomMotionSensor extends BaseMotionSensor {
 }
 
 // Create a custom controller sensor instance.
-const dragElement = document.querySelector('.dragElement');
+const dragElement = document.querySelector<HTMLElement>('.dragElement')!;
 const customSensor = new CustomMotionSensor(dragElement);
 
 // Listen to events.

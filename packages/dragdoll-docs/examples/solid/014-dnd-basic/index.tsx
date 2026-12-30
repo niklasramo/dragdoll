@@ -1,5 +1,10 @@
 /** @jsxImportSource solid-js */
 import {
+  createDefaultStartPredicate,
+  type KeyboardMotionSensor,
+  type PointerSensor,
+} from 'dragdoll';
+import {
   DndObserverContext,
   useDndObserver,
   useDraggable,
@@ -14,6 +19,12 @@ import { render } from 'solid-js/web';
 // Shared mutable counter — Solid components run once so this is stable.
 let currentZIndex = 1;
 
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling working and stops the browser from cancelling the drag when it would
+// otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
+
 function DraggableCard() {
   let element: HTMLDivElement | null = null;
   const [zIndex, setZIndex] = createSignal(1);
@@ -23,7 +34,9 @@ function DraggableCard() {
   // Settings object is created once (Solid components don't re-run).
   const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
-    startPredicate: () => !element?.classList.contains('dragging'),
+    // Don't re-start while already dragging; otherwise defer to the default.
+    startPredicate: (data: Parameters<typeof defaultPredicate>[0]) =>
+      element?.classList.contains('dragging') ? false : defaultPredicate(data),
     onStart: () => {
       setZIndex(++currentZIndex);
     },

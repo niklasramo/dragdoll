@@ -19,8 +19,8 @@ function App() {
   // third argument (as is done in this example).
   useDndObserverCallback(
     DndObserverEventType.Enter,
-    ({ draggable, droppable }) => {
-      console.log('Entered:', droppable.data.name);
+    ({ addedContacts }) => {
+      for (const target of addedContacts) console.log('Entered', target.id);
     },
     dndObserver,
   );
@@ -29,8 +29,8 @@ function App() {
   // and performant way.
   useDndObserverCallback(
     DndObserverEventType.Leave,
-    ({ draggable, droppable }) => {
-      console.log('Left:', droppable.data.name);
+    ({ removedContacts }) => {
+      for (const target of removedContacts) console.log('Left', target.id);
     },
     dndObserver,
   );
@@ -45,11 +45,11 @@ function App() {
 
 function FooComponent() {
   // The closest dnd context from DndObserverContext will be used automatically.
-  useDndObserverCallback(DndObserverEventType.Start, ({ draggable, droppable }) => {
-    console.log('Started:', draggable.data.name);
+  useDndObserverCallback(DndObserverEventType.Start, ({ draggable }) => {
+    console.log('Started:', draggable.id);
   });
-  useDndObserverCallback(DndObserverEventType.End, ({ draggable, droppable }) => {
-    console.log('Ended:', draggable.data.name);
+  useDndObserverCallback(DndObserverEventType.End, ({ draggable }) => {
+    console.log('Ended:', draggable.id);
   });
 
   return <div>Foo component</div>;

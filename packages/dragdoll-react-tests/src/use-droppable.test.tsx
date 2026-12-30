@@ -147,7 +147,7 @@ describe('useDroppable', () => {
       cleanups.push(() => observer.destroy());
 
       const { result } = await renderHook(() => useDroppable({ element: testEl }), {
-        wrapper: ({ children }) => (
+        wrapper: ({ children }: React.PropsWithChildren) => (
           <DndObserverContext.Provider value={observer}>{children}</DndObserverContext.Provider>
         ),
       });

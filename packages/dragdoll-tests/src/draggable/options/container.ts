@@ -127,6 +127,9 @@ export default () => {
 
     it('should work with transformed elements', async () => {
       const el = createTestElement({
+        translate: 'calc(50% - 10px) calc(25% + 3px)',
+        rotate: '18deg',
+        scale: '1.1 0.9',
         transform: 'scale(1.2) translate(-5px, -6px) rotate(33deg) skew(31deg, 43deg)',
         transformOrigin: '21px 22px',
       });
@@ -141,6 +144,7 @@ export default () => {
         height: 'calc(100% + 100px)',
       });
       const container1 = createTestElement({
+        translate: 'calc(20% - 3px) calc(10% + 2px)',
         transform: 'scale(0.9) translate(3px, 4px) rotate(-10deg) skew(5deg, 10deg)',
         transformOrigin: '5px 10px',
       });
@@ -153,6 +157,7 @@ export default () => {
         transformOrigin: '15px 20px',
       });
       const dragContainer1 = createTestElement({
+        translate: 'calc(15% + 2px) calc(5% - 1px)',
         transform: 'scale(0.6) translate(6px, 7px) rotate(-35deg) skew(20deg, 25deg)',
         transformOrigin: '20px 25px',
       });

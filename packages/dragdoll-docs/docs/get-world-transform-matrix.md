@@ -43,14 +43,24 @@ A `DOMMatrix` representing the cumulative world transform. This is the product o
 
 ## How It Works
 
-The function walks from the given element up to the document root, and for each element that has a non-identity CSS transform:
+The function walks from the given element up to the document root. Untransformed elements are
+skipped before normalization; for each transformed element it:
 
-1. Reads the coalesced transform string via [`getElementTransformString`](/get-element-transform-string).
-2. Reads the element's `transform-origin` from computed styles.
-3. Constructs the effective local transform as `translate(originX, originY) * transform * translate(-originX, -originY)`.
-4. Pre-multiplies the result matrix by this local transform.
+1. Reads its computed transform properties once and normalizes individual `translate`, `rotate`,
+   and `scale` values in CSS composition order.
+2. Resolves the complete transform directly into a reusable `DOMMatrix`, including mixed
+   percentage/length translation math with subpixel precision and the browser's used
+   `transform-box` reference geometry.
+3. Reads the element's `transform-origin` from the same computed style declaration.
+4. Constructs the effective local transform as `translate(originX, originY) * transform * translate(-originX, -originY)`.
+5. Pre-multiplies the result matrix by this local transform.
 
 The final matrix maps element-local CSS coordinates to the viewport coordinate system, accounting for all ancestor scales, rotations, skews, and translations.
+
+Resolution uses `DOMMatrix` first and CSS Typed OM where available. A detached, per-document
+measurement element is the final compatibility fallback for transform syntax accepted by CSS but
+not by those JavaScript APIs. This fallback is not used for ordinary pixel transforms and does not
+leave a node in the document.
 
 ## Common Use Cases
 

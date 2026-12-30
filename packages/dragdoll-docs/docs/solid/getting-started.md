@@ -4,21 +4,23 @@
 
 ## Installation
 
+See the [core installation guide](/getting-started#install) for local builds before v2 is published.
+
 ```bash
-npm install dragdoll-solid
+npm install dragdoll-solid@2
 ```
 
 With peer dependencies:
 
 ```bash
-npm install dragdoll-solid dragdoll eventti tikki mezr solid-js
+npm install dragdoll-solid@2 dragdoll@2 eventti tikki solid-js@^1.9.0
 ```
 
 ## Peer Dependencies
 
-- [`dragdoll`](https://github.com/niklasramo/dragdoll) (^1.0.0)
-  - Core library for drag and drop functionality. Brings its own peer dependencies ([`eventti`](https://github.com/niklasramo/eventti), [`tikki`](https://github.com/niklasramo/tikki), [`mezr`](https://github.com/niklasramo/mezr)) that you will also need to install.
-- [`solid-js`](https://github.com/solidjs/solid) (^1.9.0)
+- [`dragdoll`](https://github.com/niklasramo/dragdoll) (^2.0.0)
+  - Core library for drag and drop functionality. Brings its own peer dependencies ([`eventti`](https://github.com/niklasramo/eventti) and [`tikki`](https://github.com/niklasramo/tikki)) that you will also need to install.
+- [`solid-js`](https://github.com/solidjs/solid) (^1.9.0). This integration uses Solid 1. Use a JSX compiler compatible with your Solid version. Solid 2 is currently unsupported.
 
 ## TypeScript / JSX Configuration
 
@@ -83,6 +85,12 @@ function DraggableRedBox() {
 
 render(() => <DraggableRedBox />, document.getElementById('root')!);
 ```
+
+## Callback Errors
+
+`dragdoll-solid` does not add an error boundary around callbacks. Follow the core [callback error contract](/getting-started#callback-errors): callbacks must return successfully for lifecycle and cleanup guarantees to apply.
+
+Guidance that callbacks need no special handling refers only to memoization and reference management, not error handling.
 
 ## Solid-Specific Notes
 

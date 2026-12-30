@@ -8,7 +8,7 @@ What DragDoll _does_ provide are building blocks you can use to implement whatev
 
 **Built-in:**
 
-- **Lifecycle events** (`start`, `move`, `end`) on both [`Draggable`](/draggable) and [`DndObserver`](/dnd-observer) — use these as integration points to wire your own accessible logic. Cancellation is indicated by a `canceled` flag on the `end` event.
+- **Lifecycle events** (`start`, `move`, `end`) on both [`Draggable`](/draggable) and [`DndObserver`](/dnd-observer) — use these as integration points to wire your own accessible logic. For cancellation, check `event.canceled` on the observer’s `end` event or `drag.endEvent?.type === 'cancel'` in the draggable’s `onEnd` callback.
 - **Collision data** via [`DndObserver`](/dnd-observer) — know which droppables are in contact during a drag.
 - **Focus restoration** — when elements are reparented during drag (via the [`container`](/draggable#container) option), focus is automatically restored without scrolling the page.
 - **Keyboard sensors** — for visual pixel-based keyboard movement (see [Keyboard Sensors](#keyboard-sensors) below). These are not accessible by default — you must add ARIA attributes, announcements, and instructions yourself.

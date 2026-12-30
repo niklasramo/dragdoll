@@ -18,7 +18,7 @@ describe('Integration: Settings Reactivity', () => {
     it('should fire updateSettings when settings actually change', async () => {
       const { result, rerender } = await renderHook(
         ({ settings }) => usePointerSensor(settings, testEl),
-        { initialProps: { settings: { sourceEvents: 'pointer' as const } } },
+        { initialProps: { settings: { sourceEvents: 'pointer' as 'pointer' | 'mouse' } } },
       );
 
       const sensor = result.current[0]!;

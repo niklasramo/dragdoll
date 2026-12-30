@@ -86,9 +86,7 @@ Option objects are diffed via a deep comparison; only real changes call `draggab
 type dragPreview = boolean | undefined;
 ```
 
-If true, generates a high-performance proxy element in `document.body` that receives all drag movements instead of your original elements. Your original elements stay perfectly in place.
-
-Use the [`<DragPreview>`](/solid/drag-preview) component to render dynamic visuals directly into the proxy element. By using proxies, you bypass Solid's DOM ownership constraints while preserving 60fps hardware-accelerated transforms.
+When enabled, DragDoll moves a proxy for each source element into the [preview container](#dragpreviewcontainer). The source elements stay in place. Changes to `dragPreview` or `elements` apply on the next drag. Use [`<DragPreview>`](/solid/drag-preview) to render the proxy content.
 
 - Optional.
 - Default is `undefined`.
@@ -96,15 +94,17 @@ Use the [`<DragPreview>`](/solid/drag-preview) component to render dynamic visua
 #### dragPreviewContainer
 
 ```ts
-type dragPreviewContainer = HTMLElement | (() => HTMLElement);
+type dragPreviewContainer = DragContainer | (() => DragContainer);
+
+type DragContainer = HTMLElement | ShadowRoot;
 ```
 
-The container element to reparent drag preview proxy elements into during drag. Only used when [`dragPreview`](#dragpreview) is `true`.
+The container to reparent drag preview proxy elements into during drag. Both regular elements and open or retained closed shadow roots are accepted. Only used when [`dragPreview`](#dragpreview) is `true`.
 
-This is useful when you need the proxy to live in a specific stacking context, shadow DOM, or iframe.
+This is useful when you need the proxy to live in a specific stacking context or shadow tree. The target must be connected and owned by the source element's document. The core must be able to resolve the proxy’s positioning origin. A container with `display: none` can prevent this. A rejected start removes temporary proxies before any preview content mounts. After the gesture ends, show, connect or replace the target and try again. Preview errors follow the same [reporting rules as drag containers](/draggable#container). See [Shadow DOM](/shadow-dom) for the styling and accessibility consequences of crossing a shadow boundary.
 
 - Optional.
-- Default is `document.body`.
+- Default is the source element's `ownerDocument.body`.
 
 #### dragPreviewExitTimeout
 
@@ -114,7 +114,7 @@ type dragPreviewExitTimeout = number | undefined;
 
 If set to a positive number, enables exit animation for drag previews. When the drag ends, the proxy element stays alive in an "exiting" state instead of being removed immediately. The [`<DragPreview>`](/solid/drag-preview) render function receives `exiting: true` and a `done()` callback. Call `done()` when your animation finishes to remove the proxy.
 
-If `done()` is not called within this many milliseconds, the proxy is removed automatically as a safety fallback.
+The proxy is removed automatically when the timeout expires. Starting another preview for the same draggable finishes the previous exit immediately. A later call to the old `done()` has no effect.
 
 Only used when [`dragPreview`](#dragpreview) is `true`.
 
@@ -166,13 +166,14 @@ type startPredicate = (data: {
   draggable: Draggable<S>;
   sensor: S;
   event: S['_events_type']['start'] | S['_events_type']['move'];
+  predicateData: DraggablePredicateData;
 }) => boolean | undefined;
 ```
 
 Check the [`startPredicate`](/draggable#startpredicate) core docs for more info.
 
 - Optional.
-- Default is `() => true`.
+- Default is `defaultStartPredicate`.
 
 #### elements
 
@@ -242,7 +243,7 @@ type computeClientRect = (data: {
 Check the [`computeClientRect`](/draggable#computeclientrect) core docs for more info.
 
 - Optional.
-- Default is `({ drag }) => drag.items[0].clientRect || null`.
+- Default is `({ drag }) => drag.items[0]?.clientRect ?? null`.
 
 #### positionModifiers
 
@@ -253,7 +254,7 @@ type positionModifiers = DraggableModifier<S>[];
 Check the [`positionModifiers`](/draggable#positionmodifiers) core docs for more info.
 
 - Optional.
-- Default is `[]`.
+- Default is `[startOffsetModifier]`.
 
 #### sensorProcessingMode
 
@@ -366,7 +367,7 @@ interface UseDraggableSettings<S extends Sensor = Sensor> extends Omit<
 > {
   dndObserver?: DndObserver<any> | null;
   dragPreview?: boolean;
-  dragPreviewContainer?: HTMLElement | (() => HTMLElement);
+  dragPreviewContainer?: DragContainer | (() => DragContainer);
   dragPreviewExitTimeout?: number;
 }
 ```

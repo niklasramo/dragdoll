@@ -1,25 +1,21 @@
-import { Draggable, DraggableModifier, PointerSensor, startOffsetModifier } from 'dragdoll';
-
-const THRESHOLD = 5;
+import { Draggable, PointerSensor } from 'dragdoll';
 
 let zIndex = 0;
 
 const element = document.querySelector('.draggable') as HTMLElement;
 const pointerSensor = new PointerSensor(element);
 
-new Draggable<PointerSensor>([pointerSensor], {
+// No startPredicate or positionModifiers needed — the library defaults handle a
+// draggable link out of the box:
+// - Mouse/pen: a small movement threshold lets a plain click navigate the link,
+//   while moving past it starts a drag.
+// - Touch: a long-press starts the drag; below that, native scrolling works.
+// - preventClickOnEnd (on by default) blocks the click after a real drag.
+// - startOffsetModifier (a default position modifier) keeps the element glued to
+//   the pointer once the drag commits past the threshold.
+// To customize the timings, pass `createDefaultStartPredicate({ ... })`.
+new Draggable([pointerSensor], {
   elements: () => [element],
-  // Require 5px of movement before drag starts.
-  // This allows clicking the link to work normally.
-  startPredicate: ({ event }) => {
-    const dx = event.x - event.startX;
-    const dy = event.y - event.startY;
-    return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-  },
-  // Offset position on start to account for the threshold distance moved.
-  positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
-  // preventClickOnEnd is enabled by default, so the link click is
-  // automatically blocked after dragging. No manual workaround needed!
   onStart: () => {
     element.classList.add('dragging');
     element.style.zIndex = `${++zIndex}`;

@@ -89,13 +89,11 @@ function getDirectionAsString(direction: number) {
 }
 
 function getPaddedRect(rect: Rect, padding: AutoScrollTargetPadding, result: Rect) {
-  let { left = 0, right = 0, top = 0, bottom = 0 } = padding;
-
   // Don't allow negative padding.
-  left = Math.max(0, left);
-  right = Math.max(0, right);
-  top = Math.max(0, top);
-  bottom = Math.max(0, bottom);
+  const left = Math.max(padding.left || 0, 0);
+  const right = Math.max(padding.right || 0, 0);
+  const top = Math.max(padding.top || 0, 0);
+  const bottom = Math.max(padding.bottom || 0, 0);
 
   result.width = rect.width + left + right;
   result.height = rect.height + top + bottom;
@@ -390,19 +388,15 @@ class AutoScrollRequest {
   }
 
   onStart() {
-    if (!this.item || !this.element) return;
-    const { onStart } = this.item;
-    if (typeof onStart === 'function') {
-      onStart(this.element, getDirectionAsString(this.direction));
-    }
+    if (!this.element) return;
+    const onStart = this.item?.onStart;
+    onStart?.(this.element, getDirectionAsString(this.direction));
   }
 
   onStop() {
-    if (!this.item || !this.element) return;
-    const { onStop } = this.item;
-    if (typeof onStop === 'function') {
-      onStop(this.element, getDirectionAsString(this.direction));
-    }
+    if (!this.element) return;
+    const onStop = this.item?.onStop;
+    onStop?.(this.element, getDirectionAsString(this.direction));
   }
 }
 
@@ -420,7 +414,7 @@ export function autoScrollSmoothSpeed(
 ): AutoScrollItemSpeedCallback {
   const acceleration = maxSpeed * (accelerationFactor > 0 ? 1 / accelerationFactor : Infinity);
   const deceleration = maxSpeed * (decelerationFactor > 0 ? 1 / decelerationFactor : Infinity);
-  return function (_element, data) {
+  return (_element, data) => {
     let targetSpeed = 0;
     if (!data.isEnding) {
       if (data.threshold > 0) {
@@ -449,13 +443,12 @@ export function autoScrollSmoothSpeed(
 // ---------------------
 
 export class AutoScroll {
-  readonly items: AutoScrollItem[];
   readonly settings: AutoScrollSettings;
   protected _isDestroyed: boolean;
   protected _isTicking: boolean;
   protected _tickTime: number;
   protected _tickDeltaTime: number;
-  protected _itemData: Map<AutoScrollItem, AutoScrollItemData>;
+  protected _items: Map<AutoScrollItem, AutoScrollItemData>;
   protected _actions: AutoScrollAction[];
   protected _requests: {
     [AUTO_SCROLL_AXIS.x]: Map<AutoScrollItem, AutoScrollRequest>;
@@ -467,11 +460,11 @@ export class AutoScroll {
   constructor(options: AutoScrollOptions = {}) {
     const { overlapCheckInterval = 150 } = options;
 
-    this.items = [];
     this.settings = {
       overlapCheckInterval,
     };
 
+    this._items = new Map();
     this._actions = [];
     this._isDestroyed = false;
     this._isTicking = false;
@@ -481,7 +474,6 @@ export class AutoScroll {
       [AUTO_SCROLL_AXIS.x]: new Map(),
       [AUTO_SCROLL_AXIS.y]: new Map(),
     };
-    this._itemData = new Map();
     this._requestPool = new ObjectPool<AutoScrollRequest>(
       (request) => request || new AutoScrollRequest(),
       {
@@ -574,8 +566,8 @@ export class AutoScroll {
     if (!request) return;
 
     if (request.action) request.action.removeRequest(request);
-    this._requestPool.release(request);
     reqMap.delete(item);
+    this._requestPool.release(request);
   }
 
   protected _checkItemOverlap(item: AutoScrollItem, checkX: boolean, checkY: boolean) {
@@ -586,7 +578,7 @@ export class AutoScroll {
       return;
     }
 
-    const itemData = this._itemData.get(item);
+    const itemData = this._items.get(item);
     const moveDirectionX = itemData?.directionX;
     const moveDirectionY = itemData?.directionY;
     if (!moveDirectionX && !moveDirectionY) {
@@ -882,9 +874,7 @@ export class AutoScroll {
   }
 
   protected _updateItems() {
-    for (let i = 0; i < this.items.length; i++) {
-      const item = this.items[i];
-      const itemData = this._itemData.get(item)!;
+    for (const [item, itemData] of this._items) {
       const { x, y } = item.position;
       const prevX = itemData.positionX;
       const prevY = itemData.positionY;
@@ -922,14 +912,10 @@ export class AutoScroll {
   }
 
   protected _updateRequests() {
-    const items = this.items;
     const requestsX = this._requests[AUTO_SCROLL_AXIS.x];
     const requestsY = this._requests[AUTO_SCROLL_AXIS.y];
 
-    let i = 0;
-    for (; i < items.length; i++) {
-      const item = items[i];
-      const itemData = this._itemData.get(item)!;
+    for (const [item, itemData] of this._items) {
       const checkTime = itemData.overlapCheckRequestTime;
       let needsCheck =
         checkTime > 0 && this._tickTime - checkTime > this.settings.overlapCheckInterval;
@@ -969,7 +955,7 @@ export class AutoScroll {
     for (; i < this._actions.length; i++) {
       action = this._actions[i];
 
-      // If the action's request does not match the request's -> skip.
+      // If the action's element does not match the request's element -> skip.
       if (request.element !== action.element) {
         action = null;
         continue;
@@ -987,20 +973,24 @@ export class AutoScroll {
       break;
     }
 
-    if (!action) action = this._actionPool.get();
+    // If no action was found, let's get one from pool and add it to actions
+    // list.
+    if (!action) {
+      action = this._actionPool.get();
+      this._actions.push(action);
+    }
+
+    // Update the action data.
     action.element = request.element;
     action.addRequest(request);
 
+    // Tick the request.
     request.tick(this._tickDeltaTime);
-    this._actions.push(action);
   }
 
   protected _updateActions() {
-    let i = 0;
-
     // Generate actions.
-    for (i = 0; i < this.items.length; i++) {
-      const item = this.items[i];
+    for (const item of this._items.keys()) {
       const reqX = this._requests[AUTO_SCROLL_AXIS.x].get(item);
       const reqY = this._requests[AUTO_SCROLL_AXIS.y].get(item);
       if (reqX) this._requestAction(reqX, AUTO_SCROLL_AXIS.x);
@@ -1008,7 +998,8 @@ export class AutoScroll {
     }
 
     // Compute scroll values.
-    for (i = 0; i < this._actions.length; i++) {
+    let i = 0;
+    for (; i < this._actions.length; i++) {
       this._actions[i].computeScrollValues();
     }
   }
@@ -1029,7 +1020,7 @@ export class AutoScroll {
   }
 
   addItem(item: AutoScrollItem) {
-    if (this._isDestroyed || this._itemData.has(item)) return;
+    if (this._isDestroyed || this._items.has(item)) return;
 
     const { x, y } = item.position;
     const itemData = new AutoScrollItemData();
@@ -1040,31 +1031,17 @@ export class AutoScroll {
     itemData.directionY = AUTO_SCROLL_DIRECTION.none;
     itemData.overlapCheckRequestTime = this._tickTime;
 
-    this._itemData.set(item, itemData);
-    this.items.push(item);
+    this._items.set(item, itemData);
     if (!this._isTicking) this._startTicking();
   }
 
   removeItem(item: AutoScrollItem) {
-    if (this._isDestroyed) return;
+    if (!this._items.delete(item)) return;
 
-    const index = this.items.indexOf(item);
-    if (index === -1) return;
+    this._cancelItemScroll(item, AUTO_SCROLL_AXIS.x);
+    this._cancelItemScroll(item, AUTO_SCROLL_AXIS.y);
 
-    if (this._requests[AUTO_SCROLL_AXIS.x].get(item)) {
-      this._cancelItemScroll(item, AUTO_SCROLL_AXIS.x);
-      this._requests[AUTO_SCROLL_AXIS.x].delete(item);
-    }
-
-    if (this._requests[AUTO_SCROLL_AXIS.y].get(item)) {
-      this._cancelItemScroll(item, AUTO_SCROLL_AXIS.y);
-      this._requests[AUTO_SCROLL_AXIS.y].delete(item);
-    }
-
-    this._itemData.delete(item);
-    this.items.splice(index, 1);
-
-    if (this._isTicking && !this.items.length) {
+    if (this._isTicking && !this._items.size) {
       this._stopTicking();
     }
   }
@@ -1092,10 +1069,14 @@ export class AutoScroll {
 
   destroy() {
     if (this._isDestroyed) return;
-    this.items.forEach((item) => this.removeItem(item));
+    this._isDestroyed = true;
+
+    for (const item of this._items.keys()) {
+      this.removeItem(item);
+    }
+
     this._requestPool.destroy();
     this._actionPool.destroy();
     this._actions.length = 0;
-    this._isDestroyed = true;
   }
 }

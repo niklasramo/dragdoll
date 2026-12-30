@@ -70,8 +70,18 @@ body {
   width: calc(100% - 20px);
   height: calc(100% - 20px);
   z-index: 100;
+}
 
-  &.animate {
+.card.draggable.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.drag-preview {
+  z-index: 1000;
+  pointer-events: none;
+
+  &.animating {
     transition: transform 0.3s cubic-bezier(0.33, 0.975, 0, 1.65);
   }
 }

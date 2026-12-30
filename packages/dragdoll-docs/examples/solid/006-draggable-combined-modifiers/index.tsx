@@ -3,7 +3,6 @@ import { createContainmentModifier } from 'dragdoll';
 import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
 import { render } from 'solid-js/web';
 
-const THRESHOLD = 5;
 const GRID = 40;
 
 function DraggableCard() {
@@ -12,11 +11,6 @@ function DraggableCard() {
 
   const draggable = useDraggable([pointerSensor], {
     elements: () => (element ? [element] : []),
-    startPredicate: ({ event }) => {
-      const dx = event.x - event.startX;
-      const dy = event.y - event.startY;
-      return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-    },
     positionModifiers: [
       createContainmentModifier(
         () => ({

@@ -4,14 +4,22 @@
 
 - Run tests from the repository root.
 - Always run `npm run build` at the root before running tests to make sure the library and tests are built.
-- ALWAYS use `npm run test:local` (core) and `npm run test:react:local` (React) for local runs; they're much faster than the `:bs` (BrowserStack) variants. Only use cloud tests when explicitly requested.
+- Run `npm run test:local`, `npm run test:react:local` and `npm run test:solid:local` for local coverage in headless Chrome and Firefox. Only use BrowserStack when explicitly requested.
+- Run `npm run lint` to type-check the source, examples, browser tests and runner configurations, then check formatting and ESLint.
 
 ## Test Infrastructure
 
-Both test suites use **Vitest browser mode** with `@vitest/browser-webdriverio`, which runs tests in real browsers (not jsdom).
+All three suites use **Vitest browser mode** with `@vitest/browser-webdriverio`. The provider switches frames with `switchFrame`, so the test configurations select WebDriver Classic. WebdriverIO 10 removed that method from BiDi sessions. Failure screenshots are written under `.vitest/attachments/` in the test workspace.
 
 - **Core tests** (`dragdoll-tests`): Vitest + webdriverio provider, Chrome and Firefox locally, Chrome/Firefox/Safari + Android on BrowserStack.
 - **React tests** (`dragdoll-react-tests`): Same stack, plus `vitest-browser-react` for React component/hook testing.
+- **Solid tests** (`dragdoll-solid-tests`) use Solid 1, `vite-plugin-solid` and Solid's `createRoot` with explicit disposal.
+
+### Framework settings
+
+Solid sensor hooks apply new options to the existing instance and restore defaults for omitted or undefined options. Test both initial attachment and later signal updates. React and Solid preview tests should change a real setting while previews are enabled, in addition to switching previews on. When testing failed starts, exercise both immediate pointer release and a sampled start sharing the frame with a valid drag.
+
+Test observer destruction with real disposal or unmount. Emitting a synthetic destroy event misses listener cleanup ordering. Cover both same-owner destruction and disposal of a subscriber to an external instance. For Solid callback hooks, assert that a zero-argument handler stays silent through setup and runs on the event. With `trackMove`, read a coordinate inside an effect to catch mutations on the same drag object. For both integrations, start another drag during preview exit and verify that the previous `done()` cannot clear the new preview. Verify that the render function receives a live item during the drag and `null` on exit. A hidden preview target should leave no proxies after a rejected start.
 
 ### BrowserStack
 

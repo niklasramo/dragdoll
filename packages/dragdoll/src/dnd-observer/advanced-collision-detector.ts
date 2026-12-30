@@ -33,9 +33,11 @@ const CLIP_RECT: Rect = createRect();
 
 function computeDraggableClipAncestors(draggable: AnyDraggable) {
   if (!DRAGGABLE_CLIP_ANCESTORS.length) {
-    const dragContainer = draggable.drag?.items?.[0]?.dragContainer;
-    if (dragContainer) {
-      getClipAncestors(dragContainer, true, DRAGGABLE_CLIP_ANCESTORS);
+    // The first pass runs before reparenting. Use the drag container's
+    // coordinate element, which also includes a retained slot or shadow host.
+    const item = draggable.drag?.items[0];
+    if (item) {
+      getClipAncestors(item['_dragContainerElement'], true, DRAGGABLE_CLIP_ANCESTORS);
     } else {
       DRAGGABLE_CLIP_ANCESTORS.push(window);
     }
@@ -74,15 +76,11 @@ export class AdvancedCollisionDetector<
 > extends CollisionDetector<T> {
   protected _dragStates: Map<AnyDraggable, DragState>;
   protected _visibilityLogic: 'relative' | 'absolute';
-  protected _listenersAttached: boolean;
-  protected _clearCache: () => void;
 
   constructor(dndObserver: DndObserver<T>, options?: { visibilityLogic: 'relative' | 'absolute' }) {
     super(dndObserver);
     this._dragStates = new Map();
     this._visibilityLogic = options?.visibilityLogic || 'relative';
-    this._listenersAttached = false;
-    this._clearCache = () => this.clearCache();
   }
 
   protected override _checkCollision(
@@ -261,16 +259,6 @@ export class AdvancedCollisionDetector<
     // Store the state.
     this._dragStates.set(draggable, state);
 
-    // Attach global listeners if needed.
-    if (!this._listenersAttached) {
-      window.addEventListener('scroll', this._clearCache, {
-        capture: true,
-        passive: true,
-      });
-      window.addEventListener('resize', this._clearCache, { passive: true });
-      this._listenersAttached = true;
-    }
-
     return state;
   }
 
@@ -280,15 +268,7 @@ export class AdvancedCollisionDetector<
   }
 
   protected override _removeCollisionDataArena(draggable: AnyDraggable) {
-    if (this._dragStates.delete(draggable)) {
-      if (this._dndObserver.drags.size <= 0) {
-        if (this._listenersAttached) {
-          window.removeEventListener('scroll', this._clearCache, { capture: true });
-          window.removeEventListener('resize', this._clearCache);
-          this._listenersAttached = false;
-        }
-      }
-    }
+    this._dragStates.delete(draggable);
     super._removeCollisionDataArena(draggable);
   }
 
@@ -330,5 +310,9 @@ export class AdvancedCollisionDetector<
         state.cacheDirty = true;
       });
     }
+  }
+
+  protected override _onScrollOrResize() {
+    this.clearCache();
   }
 }

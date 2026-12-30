@@ -1,4 +1,5 @@
 /** @jsxImportSource solid-js */
+import { createDefaultStartPredicate } from 'dragdoll';
 import {
   useDraggable,
   UseDraggableSettings,
@@ -7,6 +8,12 @@ import {
 } from 'dragdoll-solid';
 import { For } from 'solid-js';
 import { render } from 'solid-js/web';
+
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling working and stops the browser from cancelling the drag when it would
+// otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate();
 
 function DraggableCard(props: { id: number; elementRefsMap: Map<number, HTMLDivElement | null> }) {
   let element: HTMLDivElement | null = null;
@@ -17,9 +24,9 @@ function DraggableCard(props: { id: number; elementRefsMap: Map<number, HTMLDivE
     elements: () => {
       return Array.from(props.elementRefsMap.values()).filter((ref) => !!ref);
     },
-    startPredicate: () => {
-      return !element?.classList.contains('dragging');
-    },
+    // Don't re-start while already dragging; otherwise defer to the default.
+    startPredicate: (data: Parameters<typeof defaultPredicate>[0]) =>
+      element?.classList.contains('dragging') ? false : defaultPredicate(data),
     onStart: (drag) => {
       drag.items.forEach((item) => {
         item.element.classList.add('dragging');

@@ -54,23 +54,29 @@ Here you can find a more in-depth explanation about the [`DraggableSettings`](#d
 
 ```ts
 type container =
-  | HTMLElement
+  | DragContainer
   | null
   | ((data: {
       draggable: Draggable<S>;
       drag: DraggableDrag<S>;
       element: HTMLElement | SVGSVGElement;
-    }) => HTMLElement | null);
+    }) => DragContainer | null);
+
+type DragContainer = HTMLElement | ShadowRoot;
 ```
 
-The element the dragged elements should be appended to for the duration of the drag. If set to `null` the element's current parent element is used.
+The container the dragged elements should be appended to for the duration of the drag. Both regular elements and open or retained closed shadow roots are accepted. If set to `null`, each element stays in its literal current parent (`HTMLElement` or `ShadowRoot`), including a direct child of a shadow root.
 
-You can also provide a function that returns the container element. This way you can, if you want, provide a different container element for each dragged element.
+You can also provide a function that returns a different container for each dragged element. An explicit container must be connected and owned by the same document as the dragged element. Choose a container outside that element, including outside its shadow tree.
+
+An invalid container cancels the start before any item moves. In the default `sampled` mode, the browser reports the error through `window.reportError` so other drags can continue in the same frame. In `immediate` mode, preparation throws synchronously. After the sensor ends, you can start a new gesture with a valid container.
+
+DragDoll restores a reparented item to its original parent and sibling position when the drag ends. Moving an item across a shadow boundary also moves it into a different native styling and accessibility context for the duration of the drag. See [Shadow DOM](/shadow-dom) for examples, guarantees, consequences, and intended gaps.
 
 Default is `null`.
 
 ::: info
-When using a custom container, the dragged element must be either `absolute` or `fixed` positioned. You can overcome this limitation by changing the element's CSS position to `absolute` or `fixed` just before the drag starts (e.g. using [`elements`](#elements)) and then back to the original position after the drag ends. Additionally you will need to offset the element's position to match the original position before the drag starts, e.g. by using `transform: translate(x, y)`.
+When a custom container reparents an item, the dragged element must be either `absolute` or `fixed` positioned. You can overcome this limitation by changing the element's CSS position to `absolute` or `fixed` just before the drag starts (e.g. using [`elements`](#elements)) and then back to the original position after the drag ends. Additionally you will need to offset the element's position to match the original position before the drag starts, e.g. by using `transform: translate(x, y)`.
 :::
 
 ### startPredicate
@@ -80,6 +86,7 @@ type startPredicate = (data: {
   draggable: Draggable<S>;
   sensor: S;
   event: S['_events_type']['start'] | S['_events_type']['move'];
+  predicateData: DraggablePredicateData;
 }) => boolean | undefined;
 ```
 
@@ -89,9 +96,65 @@ Return:
 
 - `true` to resolve the predicate and start drag.
 - `false` to reject the predicate and prevent drag from starting during the sensor's current drag process.
-- `undefined` to keep the predicate in pending state and try resolving it again after the next "move" event from the sensor.
+- `undefined` to keep the predicate in pending state and try resolving it again after the next "move" event from the sensor, or after an explicit [`evaluateStartPredicate`](#evaluatestartpredicate) call.
 
-Default is `() => true`.
+#### `predicateData`
+
+Each call receives a `predicateData` object — a per-sensor scratch space the `Draggable` creates and owns. Use it to cache per-gesture data (e.g. the press target classification) so move events don't recompute it. Its lifecycle:
+
+- It is the **same object** across a gesture's `start` + `move` events for a given sensor.
+- The `Draggable` **resets** it (replaces it with a fresh object) on every transition back to a pending/rejected state — that is, when a gesture ends, is cancelled, or is rejected — as well as when the sensor is unbound and when [`startPredicate`](#startpredicate) is swapped via [`updateSettings`](#updatesettings).
+- Before resetting, it invokes the optional reserved **`onReset`** callback on the object (`predicateData.onReset?.()`). Assign a function there to tear down any resources your predicate set up for the gesture (listeners, timers). The active (resolved) sensor keeps its `predicateData` until the drag actually ends.
+
+```ts
+type DraggablePredicateData = { onReset?: () => void; [key: PropertyKey]: unknown };
+```
+
+#### Async or external gates
+
+The `startPredicate` return value is synchronous; do not return a `Promise`. For async checks, return `undefined` to keep the predicate pending, store the async state in `predicateData`, and call [`evaluateStartPredicate`](#evaluatestartpredicate) when the async result is ready.
+
+```ts
+type AsyncPredicateData = DraggablePredicateData & {
+  status?: 'checking' | 'allowed' | 'rejected';
+  token?: object;
+};
+
+declare function canStartDrag(event: unknown): Promise<boolean>;
+
+const draggable = new Draggable([pointerSensor], {
+  elements: () => [element],
+  startPredicate: (data) => {
+    const predicateData = data.predicateData as AsyncPredicateData;
+
+    if (predicateData.status === 'allowed') return true;
+    if (predicateData.status === 'rejected') return false;
+
+    if (predicateData.status !== 'checking') {
+      const token = {};
+      predicateData.status = 'checking';
+      predicateData.token = token;
+      predicateData.onReset = () => {
+        if (predicateData.token === token) predicateData.token = undefined;
+      };
+
+      canStartDrag(data.event)
+        .catch(() => false)
+        .then((allowed) => {
+          if (predicateData.token !== token) return;
+          predicateData.status = allowed ? 'allowed' : 'rejected';
+          data.draggable.evaluateStartPredicate(data.sensor);
+        });
+    }
+
+    return undefined;
+  },
+});
+```
+
+This pattern keeps all final decisions flowing through your `startPredicate`, so wrappers and other conditions still run. If your async code has already made the final decision and you intentionally want to bypass the predicate on completion, call [`resolveStartPredicate`](#resolvestartpredicate) or [`rejectStartPredicate`](#rejectstartpredicate) instead.
+
+Default is [`defaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate) — an opinionated predicate handling touch long-press, a distance threshold on click-activated elements, and preserving native controls that activate on press. Keyboard sensors start immediately. See [`createDefaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate).
 
 ### elements
 
@@ -167,6 +230,10 @@ type computeClientRect = (data: {
 
 A function that should return the current bounding client rectangle of the draggable during drag operations. This rectangle is used for collision detection, auto-scrolling, and other features that need to know the draggable's current bounds.
 
+The default path is cache-backed. Each [`DraggableDragItem`](/draggable-drag-item#clientrect) measures its element when the drag starts, then Draggable updates that cached rectangle's `x` and `y` arithmetically as position modifiers process movement. Collision detection therefore reads the expected viewport rectangle before the corresponding transform is written; it does not repeatedly measure the dragged element.
+
+`getClientRect()` invokes this callback whenever a consumer requests the rectangle. Keep custom callbacks suitable for hot paths: return an existing drag-item rectangle, a precomputed rectangle, or a rectangle derived arithmetically from cached state. Avoid calling `getBoundingClientRect()` here. If a custom rectangle depends on layout, measure and cache it separately in a controlled read phase, then return that cached object from this callback.
+
 The returned rectangle should have the following properties:
 
 - `x`: The x-coordinate of the rectangle's left edge
@@ -200,7 +267,7 @@ draggable.on('move', () => {
 });
 ```
 
-**Default behavior:** By default, this returns the [`clientRect`](/draggable-drag-item#clientrect) of the first drag item, or `null` if no items exist.
+**Default behavior:** By default, this returns the cached [`clientRect`](/draggable-drag-item#clientrect) object of the first drag item, or `null` if no items exist.
 
 ### positionModifiers
 
@@ -209,6 +276,8 @@ type positionModifiers = DraggableModifier<S>[];
 ```
 
 An array of position modifier functions that should return the position change of a dragged element. Checkout the [Draggable Modifiers](/draggable-modifiers) page for detailed information.
+
+Default is `[startOffsetModifier]`. The [`startOffsetModifier`](/draggable-start-offset-modifier) keeps the dragged element glued to the pointer when a drag starts after a movement threshold or long press (as the default [`startPredicate`](#startpredicate) does). If you override `positionModifiers`, re-include `startOffsetModifier` (typically first) to keep that behavior.
 
 ### sensorProcessingMode
 
@@ -298,12 +367,52 @@ This callback is called immediately after any `destroy` events that are added vi
 ### preventClickOnEnd
 
 ```ts
-type preventClickOnEnd = boolean;
+type preventClickOnEnd =
+  boolean | ((data: { draggable: Draggable<S>; drag: DraggableDrag<S> }) => boolean);
 ```
 
-When enabled, prevents the click event from firing after a drag ends. This is useful when dragging clickable elements like anchors (`<a>`) or buttons (`<button>`) to avoid triggering unintended navigation or actions.
+Controls whether the click event that fires after a pointer drag ends is suppressed. This is useful when dragging clickable elements like anchors (`<a>`) or buttons (`<button>`) to avoid triggering unintended navigation or actions. Only applies to [`PointerSensor`](/pointer-sensor) drags — other sensors don't produce a trailing click.
 
-The click is blocked by adding a capture-phase listener on the sensor element that calls both `preventDefault()` and `stopPropagation()` on the next click event. The blocker automatically removes itself after blocking a click or when a new pointer interaction starts.
+| Value              | Behavior                                                                                                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `true` _(default)_ | Suppress the click whenever a drag was committed.                                                                                                                                             |
+| `false`            | Never suppress the click.                                                                                                                                                                     |
+| `function`         | Custom logic: called at drag end with `{ draggable, drag }`; return `true` to suppress the click, `false` to let it through. Use this when the boolean doesn't fit your "click vs drag" rule. |
+
+For example, to suppress the click only when the pointer actually moved during the drag (so a zero-movement press on an immediate-start draggable still fires its click handler):
+
+```ts
+new Draggable([pointerSensor], {
+  elements: () => [element],
+  // `drag.moveEvent` starts as the gesture's start event and is overwritten by
+  // each move event, so a 'move' type means at least one move occurred.
+  preventClickOnEnd: ({ drag }) => drag.moveEvent.type === 'move',
+});
+```
+
+Default is `true`.
+
+The click is blocked by adding a capture-phase listener on the sensor element that calls both `preventDefault()` and `stopPropagation()` on the next click event. The blocker is armed at drag **end** (so a custom function sees the whole drag) and automatically removes itself after blocking a click or when a new pointer interaction starts.
+
+::: tip Wrap clickable content? The default predicate already handles it.
+A drag is "started" the moment [`startPredicate`](#startpredicate) resolves to `true`, and `preventClickOnEnd` only arms once a drag is committed. The **default** predicate ([`createDefaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate)) requires a small movement threshold before starting a drag on click-activated elements (links, buttons, etc.), so a plain tap never commits a drag and its click fires normally. On touch it uses a long-press instead. You don't need to do anything special for the common case.
+
+You only need a custom `startPredicate` to tune the timings or change the behavior — see [`createDefaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate) and the [start-threshold example](/examples#draggable-start-threshold):
+
+```ts
+import { Draggable, PointerSensor, createDefaultStartPredicate } from 'dragdoll';
+
+new Draggable([new PointerSensor(element)], {
+  elements: () => [element],
+  // Same behavior as the default, with customized timings. Below the
+  // threshold, taps remain plain clicks (the link/button still fires),
+  // and start-offset compensation (on by default) keeps the element
+  // glued to the pointer once the drag commits.
+  startPredicate: createDefaultStartPredicate({ distanceThreshold: 5, touchStartDelay: 500 }),
+});
+```
+
+:::
 
 **Features:**
 
@@ -319,20 +428,47 @@ Default is `true`.
 type preventTextSelection = boolean;
 ```
 
-When enabled, clears text selection on drag start and prevents new selection during drag by listening to `selectionchange` on the document. Uses the dragged element's owner document for iframe support.
+When enabled, suppresses native text selection (and the iOS long-press callout) across the owner document and the actual source/drag shadow roots for the duration of the drag. It uses lib-owned styles and never reads or overwrites your own `user-select` styles. It **never clears an existing selection**: a selection the user made before the drag stays intact. Uses the dragged element's owner document for iframe support.
+
+The default [start predicate](/draggable-helpers#createdefaultstartpredicate) applies the same suppression for the whole gesture (including the pre-commit threshold / long-press window), so a press-drag does not leave a selection flash and touch selection is less likely to interrupt the drag. Document and root locks are ref-counted so overlapping gestures compose cleanly. The document-level mechanism is exposed as the [`lockTextSelection`](/text-selection-lock) / [`resetTextSelectionLock`](/text-selection-lock#resettextselectionlock) utilities for use in custom predicates.
+
+This is JS-managed CSS, not undefeatable prevention: higher-priority CSS, a restrictive style CSP, or cross-origin iframe boundaries can still win.
 
 Default is `true`.
 
 ### capturePointer
 
 ```ts
-type capturePointer = boolean;
+type capturePointer =
+  boolean | ((data: { draggable: Draggable; drag: DraggableDrag }) => Element | null);
 ```
 
-Captures the pointer on `ownerDocument.body` when a drag is confirmed. This is enabled by default for two reasons:
+Controls pointer capture when a drag is confirmed:
+
+- `true` (default) — capture on `ownerDocument.body`.
+- `false` — no pointer capture.
+- Function — invoked once when the drag is applied; the returned element is captured. Return `null` to skip capture.
+
+Pointer capture is enabled by default for two reasons:
 
 1. **Iframe protection** — without capture, pointer events are swallowed when the pointer moves over an iframe, which breaks the drag. Capturing on `document.body` ensures pointer events keep firing regardless of what is under the pointer.
-2. **Framework interoperability** — UI frameworks (React, Vue, etc.) may remount or move the source element in the DOM during drag (e.g. when reordering a sortable list). Capturing on `document.body` prevents the drag from being cancelled by these DOM mutations.
+2. **Framework interoperability** — UI frameworks (React, Vue, etc.) may remount or move the source element in the DOM during drag (e.g. when reordering a sortable list). Capturing on a stable element prevents the drag from being cancelled by these DOM mutations.
+
+The callback form is useful when pointer events should follow a custom element rather than `document.body` — for example, a drag preview mounted to body that you want to receive `pointerenter`/`pointerleave` events on hover targets. The library tracks whichever element was captured and releases capture from the same element when the drag ends.
+
+```ts
+const preview = document.createElement('div');
+
+new Draggable([pointerSensor], {
+  elements: ({ drag }) => {
+    document.body.appendChild(preview);
+    return [preview];
+  },
+  // Pointer events follow `preview` for the rest of the drag.
+  capturePointer: ({ drag }) => drag.items[0]?.element ?? null,
+  onEnd: () => preview.remove(),
+});
+```
 
 Only applies when the active sensor is a [`PointerSensor`](/pointer-sensor) (or subclass) using pointer events. When capture is active, `pointerenter`/`pointerleave` events on other elements are suppressed per the [Pointer Events spec](https://www.w3.org/TR/pointerevents3/#dfn-pointer-capture). This does not affect DragDoll's collision detection, which is rect-based.
 
@@ -461,6 +597,42 @@ draggable.off('start', id);
 
 Removes a listener (based on [listener id](/sensor#sensoreventlistenerid)) from a draggable event.
 
+### evaluateStartPredicate
+
+```ts
+type evaluateStartPredicate = (
+  sensor: S,
+  event?: S['_events_type']['start'] | S['_events_type']['move'],
+) => boolean | undefined;
+
+// Usage: re-check a pending predicate after external state changes.
+ready = true;
+draggable.evaluateStartPredicate(pointerSensor);
+```
+
+Re-runs the configured [`startPredicate`](#startpredicate) for a sensor whose predicate is still pending. If `event` is omitted, the latest pending start/move event for that sensor is reused. Returns the predicate result: `true` if the predicate resolved and the drag was started, `false` if it rejected, and `undefined` if it stayed pending or could not be evaluated.
+
+Use this when a predicate intentionally returns `undefined` while waiting for external state, then needs to be checked again before another sensor move event arrives. This keeps wrapper predicates in control.
+
+### resolveStartPredicate
+
+```ts
+type resolveStartPredicate = (
+  sensor: S,
+  event?: S['_events_type']['start'] | S['_events_type']['move'],
+) => void;
+```
+
+Force-resolves a pending start predicate for the provided sensor. If `event` is omitted, the latest pending start/move event for that sensor is reused. This bypasses the configured [`startPredicate`](#startpredicate), so use it only when external async logic has already made the final "start" decision.
+
+### rejectStartPredicate
+
+```ts
+type rejectStartPredicate = (sensor: S) => void;
+```
+
+Rejects a pending start predicate for the provided sensor and resets its [`predicateData`](#predicatedata). Use this when external async logic has made the final "do not start" decision.
+
 ### stop
 
 ```ts
@@ -500,7 +672,7 @@ if (rect) {
 }
 ```
 
-Returns the current bounding client rectangle of the draggable during drag operations, or `null` if no drag is active. This method uses the [`computeClientRect`](#computeclientrect) setting to determine the rectangle.
+Returns the current bounding client rectangle of the draggable during drag operations, or `null` if no drag is active or [`computeClientRect`](#computeclientrect) returns `null`. With the default setting, an active drag with no items returns `null`.
 
 This method is commonly used by:
 
@@ -742,6 +914,18 @@ const DraggableDefaultSettings: DraggableSettings<any>;
 
 ## Types
 
+### DragContainer
+
+```ts
+// Import
+import type { DragContainer } from 'dragdoll/draggable';
+
+// Type
+type DragContainer = HTMLElement | ShadowRoot;
+```
+
+A literal DOM container accepted by [`container`](#container). See [Shadow DOM](/shadow-dom) before moving elements across a shadow boundary.
+
 ### DraggableId
 
 ```ts
@@ -829,17 +1013,18 @@ import type { DraggableSettings } from 'dragdoll/draggable';
 // Interface
 export interface DraggableSettings<S extends Sensor> {
   container:
-    | HTMLElement
+    | DragContainer
     | null
     | ((data: {
         draggable: Draggable<S>;
         drag: DraggableDrag<S>;
         element: HTMLElement | SVGSVGElement;
-      }) => HTMLElement | null);
+      }) => DragContainer | null);
   startPredicate: (data: {
     draggable: Draggable<S>;
     sensor: S;
     event: S['_events_type']['start'] | S['_events_type']['move'];
+    predicateData: DraggablePredicateData;
   }) => boolean | undefined;
   elements: (data: {
     draggable: Draggable<S>;
@@ -870,9 +1055,11 @@ export interface DraggableSettings<S extends Sensor> {
   onMove?: (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
   onEnd?: (drag: DraggableDrag<S>, draggable: Draggable<S>) => void;
   onDestroy?: (draggable: Draggable<S>) => void;
-  preventClickOnEnd?: boolean;
+  preventClickOnEnd?:
+    boolean | ((data: { draggable: Draggable<S>; drag: DraggableDrag<S> }) => boolean);
   preventTextSelection?: boolean;
-  capturePointer?: boolean;
+  capturePointer?:
+    boolean | ((data: { draggable: Draggable<S>; drag: DraggableDrag<S> }) => Element | null);
 }
 ```
 

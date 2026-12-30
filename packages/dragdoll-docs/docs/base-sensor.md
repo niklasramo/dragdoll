@@ -11,15 +11,13 @@ import { BaseSensor } from 'dragdoll/sensors/base';
 // you double-click the provided target element.
 class DoubleClickHopSensor extends BaseSensor {
   private hopDistance: number;
-  private target: Document | HTMLElement;
-  private timerId: number | null;
+  private target: HTMLElement;
   private onDoubleClickBound: (e: MouseEvent) => void;
 
-  constructor(hopDistance = 50, target: Document | HTMLElement = document) {
+  constructor(hopDistance = 50, target: HTMLElement = document.body) {
     super();
     this.hopDistance = hopDistance;
     this.target = target;
-    this.timerId = null;
     this.onDoubleClickBound = this.onDoubleClick.bind(this);
     target.addEventListener('dblclick', this.onDoubleClickBound);
   }
@@ -43,7 +41,6 @@ class DoubleClickHopSensor extends BaseSensor {
 
   destroy() {
     if (this.isDestroyed) return;
-    if (this.timerId !== null) window.clearTimeout(this.timerId);
     this.target.removeEventListener('dblclick', this.onDoubleClickBound);
     super.destroy();
   }

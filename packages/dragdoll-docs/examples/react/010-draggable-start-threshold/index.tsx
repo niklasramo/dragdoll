@@ -1,4 +1,4 @@
-import { DraggableModifier, PointerSensor, startOffsetModifier } from 'dragdoll';
+import { PointerSensor } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
@@ -8,29 +8,26 @@ import {
 import { memo, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const THRESHOLD = 5;
-
 const DraggableCardMemo = memo(function DraggableCard() {
   const elementRef = useRef<HTMLAnchorElement>(null);
   const [zIndex, setZIndex] = useState(1);
   const zIndexRef = useRef(1);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
 
-  const draggableSettings: UseDraggableSettings<PointerSensor> = useMemo(
-    () => ({
+  const draggableSettings: UseDraggableSettings<PointerSensor> = useMemo(() => {
+    // No startPredicate or positionModifiers needed — the library defaults
+    // handle a draggable link out of the box: a plain click navigates while a
+    // drag moves it (mouse/pen distance threshold), touch long-press starts the
+    // drag (native scroll otherwise), preventClickOnEnd blocks the post-drag
+    // click, and start-offset keeps the element glued to the pointer. Customize
+    // via `createDefaultStartPredicate({ ... })`.
+    return {
       elements: () => (elementRef.current ? [elementRef.current] : []),
-      startPredicate: ({ event }) => {
-        const dx = event.x - event.startX;
-        const dy = event.y - event.startY;
-        return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-      },
-      positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
       onStart: () => {
         setZIndex(++zIndexRef.current);
       },
-    }),
-    [],
-  );
+    };
+  }, []);
 
   const draggable = useDraggable([pointerSensor], draggableSettings);
   const drag = useDraggableDrag(draggable);

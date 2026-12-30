@@ -1,5 +1,5 @@
 import type { DndObserver } from 'dragdoll/dnd-observer';
-import type { DraggableId, DraggableOptions } from 'dragdoll/draggable';
+import type { DragContainer, DraggableId, DraggableOptions } from 'dragdoll/draggable';
 import { Draggable } from 'dragdoll/draggable';
 import type { Sensor } from 'dragdoll/sensors';
 import { useRef, useState } from 'react';
@@ -21,10 +21,10 @@ export interface UseDraggableSettings<S extends Sensor = Sensor>
   // `<DragPreview>` to render visuals into the proxy.
   dragPreview?: boolean;
   // The container element to reparent drag preview proxy elements
-  // into during drag. Defaults to `document.body`. Useful for
-  // iframe, shadow DOM, or scoped z-index contexts. Only used
+  // into during drag. Defaults to the source document's body.
+  // Useful for Shadow DOM or scoped z-index contexts. Only used
   // when `dragPreview` is true.
-  dragPreviewContainer?: HTMLElement | (() => HTMLElement);
+  dragPreviewContainer?: DragContainer | (() => DragContainer);
   // If set to a positive number, enables exit animation for drag
   // previews. On drag end the proxy stays alive in an "exiting"
   // state. The `DragPreview` render props receive `exiting: true`
@@ -49,8 +49,14 @@ export function useDraggable<S extends Sensor = Sensor>(
   // Parse settings. Strip React-only options that should not reach
   // the core Draggable or be included in the settings equality
   // check.
-  const { id, dndObserver, dragPreviewContainer, dragPreviewExitTimeout, ...draggableSettings } =
-    settings || {};
+  const {
+    id,
+    dndObserver,
+    elements,
+    dragPreviewContainer,
+    dragPreviewExitTimeout,
+    ...draggableSettings
+  } = settings || {};
 
   const computedId = useMemoStable(() => {
     return id === undefined ? Symbol() : id;
@@ -79,8 +85,11 @@ export function useDraggable<S extends Sensor = Sensor>(
   const effectiveDndObserverRef = useRef(effectiveDndObserver);
   effectiveDndObserverRef.current = effectiveDndObserver;
 
+  const elementsRef = useRef(elements);
+  elementsRef.current = elements;
   const dragPreviewContainerRef = useRef(dragPreviewContainer);
   dragPreviewContainerRef.current = dragPreviewContainer;
+  const resolvedDragPreviewContainerRef = useRef<DragContainer | null>(null);
 
   const dragPreviewExitTimeoutRef = useRef(dragPreviewExitTimeout);
   dragPreviewExitTimeoutRef.current = dragPreviewExitTimeout;
@@ -115,8 +124,7 @@ export function useDraggable<S extends Sensor = Sensor>(
         // cause recreation on settings equality check.
         elements(data) {
           const settings = draggableSettingsRef.current;
-          const getSourceElements = settings.elements || (() => null);
-          const sources = getSourceElements(data);
+          const sources = elementsRef.current?.(data) ?? null;
 
           // If drag preview is not enabled or there are no sources,
           // return the sources.
@@ -124,17 +132,18 @@ export function useDraggable<S extends Sensor = Sensor>(
             return sources;
           }
 
+          const opt = dragPreviewContainerRef.current;
+          const previewContainer =
+            (typeof opt === 'function' ? opt() : opt) || sources[0].ownerDocument.body;
+
           // Create a proxy for each source element.
-          const proxies = createDragPreviewProxies(sources);
+          const proxies = createDragPreviewProxies(sources, previewContainer);
+          resolvedDragPreviewContainerRef.current = previewContainer;
 
-          // Push to global store so DragPreview knows this
-          // draggable is active.
-          dragPreviewStore.add(data.draggable, sources, proxies);
-
-          // Cleanup: remove from store first (triggers React portal
-          // unmount), then defer proxy DOM removal so React can
-          // finish unmounting.
           const onDragEnd = () => {
+            if (resolvedDragPreviewContainerRef.current === previewContainer) {
+              resolvedDragPreviewContainerRef.current = null;
+            }
             const exitTimeout = dragPreviewExitTimeoutRef.current || 0;
 
             if (exitTimeout > 0) {
@@ -165,28 +174,25 @@ export function useDraggable<S extends Sensor = Sensor>(
               }, 0);
             }
 
-            data.draggable.off('end', endListenerId);
-            data.draggable.off('destroy', destroyListenerId);
+            data.draggable.off('end', listenerId);
+            data.draggable.off('destroy', listenerId);
           };
-          const endListenerId = data.draggable.on('end', onDragEnd);
-          const destroyListenerId = data.draggable.on('destroy', onDragEnd);
+          const listenerId = Symbol();
+          data.drag['_onStartResolved'] = (started) => {
+            if (!started) {
+              resolvedDragPreviewContainerRef.current = null;
+              for (const proxy of proxies) proxy.remove();
+              return;
+            }
+            data.draggable.on('end', onDragEnd, listenerId);
+            data.draggable.on('destroy', onDragEnd, listenerId);
+            dragPreviewStore.add(data.draggable, sources, proxies);
+          };
 
           return proxies;
         },
-        // The container function tells the core where to reparent
-        // the proxy during drag. The proxy starts in the original's
-        // parent (set above) and gets moved to the drag container
-        // (default: document.body) by the core's _applyStart, which
-        // also applies full transform normalization (matrix
-        // inversion, alignment correction, etc.).
-        ...(isDragPreview
-          ? {
-              container: () => {
-                const opt = dragPreviewContainerRef.current;
-                return (typeof opt === 'function' ? opt() : opt) || document.body;
-              },
-            }
-          : {}),
+        // The core reparents and normalizes the proxy in the resolved container.
+        container: isDragPreview ? () => resolvedDragPreviewContainerRef.current : null,
       });
 
       // Update refs and state.
@@ -228,52 +234,16 @@ export function useDraggable<S extends Sensor = Sensor>(
     // Get the current draggable settings.
     const draggableSettings = draggableSettingsRef.current;
 
-    // Custom equality check. When dragPreview is enabled on both
-    // prev and next, we ignore `elements` because the
-    // construction-time closure manages it internally via
-    // draggableSettingsRef (reads the latest user-provided elements
-    // dynamically).
-    let hasChanged = false;
+    if (areConfigsEqual(appliedSettingsRef.current, draggableSettings)) return;
 
-    if (appliedSettingsRef.current) {
-      const prev = { ...appliedSettingsRef.current };
-      const next = { ...draggableSettings };
-
-      if (prev.elements === next.elements || (!!prev.dragPreview && !!next.dragPreview)) {
-        delete prev.elements;
-        delete next.elements;
-      }
-
-      hasChanged = !areConfigsEqual(prev, next);
-    } else {
-      hasChanged = true;
-    }
-
-    if (!hasChanged) return;
-
-    // Here we use the protected method to parse the settings so
-    // that we can use the default settings for the ones that are
-    // not provided.
-    const parsedSettings = draggable['_parseSettings'](draggableSettings);
-
-    // When dragPreview is enabled, skip passing `elements` to
-    // updateSettings because the construction-time closure already
-    // reads the latest settings via ref. When dragPreview is off,
-    // pass the user's elements if provided.
+    // Keep the proxy wrapper. It already reads the latest elements callback.
     draggable.updateSettings({
-      ...parsedSettings,
-      ...(!draggableSettings.dragPreview && draggableSettings.elements
-        ? { elements: draggableSettings.elements }
-        : {}),
-      ...(draggableSettings.dragPreview
-        ? {
-            container: () => {
-              const opt = dragPreviewContainerRef.current;
-              return (typeof opt === 'function' ? opt() : opt) || document.body;
-            },
-          }
-        : {}),
-    } as any);
+      ...draggable['_parseSettings'](draggableSettings),
+      elements: draggable.settings.elements,
+      container: draggableSettings.dragPreview
+        ? () => resolvedDragPreviewContainerRef.current
+        : null,
+    });
 
     // If dndGroups or computeClientRect changed we need to update
     // the effective dnd observer's matches and queue a collision

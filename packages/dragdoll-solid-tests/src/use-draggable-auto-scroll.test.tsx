@@ -9,7 +9,7 @@ import { flush } from './utils/flush.js';
 describe('useDraggableAutoScroll', () => {
   let testEl: HTMLElement;
   let sensor: PointerSensor;
-  let draggable: Draggable;
+  let draggable: Draggable<PointerSensor>;
 
   beforeEach(() => {
     testEl = createTestElement();
@@ -32,7 +32,7 @@ describe('useDraggableAutoScroll', () => {
     });
 
     await flush();
-    expect(draggable.plugins.autoscroll).toBeTruthy();
+    expect(draggable.plugins).toHaveProperty('autoscroll');
     dispose();
   });
 

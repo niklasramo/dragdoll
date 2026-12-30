@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from 'vitest-browser-react';
 import { createTestElement } from './utils/create-test-element.js';
 
-function emitDraggableEvent(draggable: Draggable, type: string, ...args: any[]) {
+function emitDraggableEvent(draggable: Draggable<PointerSensor>, type: string, ...args: any[]) {
   (draggable as any)._emitter.emit(type, ...args);
 }
 
 describe('useDraggableCallback', () => {
   let testEl: HTMLElement;
   let sensor: PointerSensor;
-  let draggable: Draggable;
+  let draggable: Draggable<PointerSensor>;
 
   beforeEach(() => {
     testEl = createTestElement();

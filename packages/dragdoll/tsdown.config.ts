@@ -10,8 +10,8 @@ export default defineConfig({
     'sensors/keyboard': 'src/sensors/keyboard-sensor.ts',
     'sensors/keyboard-motion': 'src/sensors/keyboard-motion-sensor.ts',
     draggable: 'src/draggable/index.ts',
-    'draggable/helpers/create-touch-delay-predicate':
-      'src/draggable/helpers/create-touch-delay-predicate.ts',
+    'draggable/helpers/create-default-start-predicate':
+      'src/draggable/helpers/create-default-start-predicate.ts',
     'draggable/modifiers/snap': 'src/draggable/modifiers/create-snap-modifier.ts',
     'draggable/modifiers/containment': 'src/draggable/modifiers/create-containment-modifier.ts',
     'draggable/plugins/auto-scroll': 'src/draggable/plugins/auto-scroll-plugin.ts',
@@ -26,6 +26,7 @@ export default defineConfig({
     'utils/get-local-offset': 'src/utils/get-local-offset.ts',
     'utils/get-style': 'src/utils/get-style.ts',
     'utils/get-world-transform-matrix': 'src/utils/get-world-transform-matrix.ts',
+    'utils/text-selection-lock': 'src/utils/text-selection-lock.ts',
   },
   outDir: './dist',
   platform: 'browser',

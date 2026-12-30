@@ -1,9 +1,9 @@
 import type { AnyDraggable, DraggableDragItem } from 'dragdoll/draggable';
-import type { Accessor, JSX } from 'solid-js';
-import { createEffect, createRoot, onCleanup } from 'solid-js';
+import type { JSX } from 'solid-js';
+import { createEffect, on, onCleanup } from 'solid-js';
 import { insert } from 'solid-js/web';
 import { useDragPreview } from '../hooks/use-drag-preview.js';
-import type { MaybeAccessor } from '../utils/maybe-accessor.js';
+import { type MaybeAccessor, resolveMaybeAccessor } from '../utils/maybe-accessor.js';
 
 export interface DragPreviewRenderProps {
   draggable: AnyDraggable;
@@ -25,58 +25,34 @@ export interface DragPreviewProps {
 // element, matching React's createPortal behavior and preserving
 // proxy sizing set by createDragPreviewProxies.
 export function DragPreview(props: DragPreviewProps) {
-  const result = useDragPreview(props.draggable);
+  const result = useDragPreview(() => resolveMaybeAccessor(props.draggable));
 
-  // Track active render roots so we can dispose them on
-  // cleanup.
-  let disposeList: (() => void)[] = [];
-
-  const cleanupRoots = () => {
-    for (const dispose of disposeList) dispose();
-    disposeList = [];
-  };
-
-  createEffect(() => {
-    const state = result();
-
-    // Clean up previous render roots.
-    cleanupRoots();
-
-    if (!state || !state.proxies.length) return;
-
-    const { draggable, sources, proxies, exiting, done } = state;
-
-    for (let i = 0; i < proxies.length; i++) {
-      const proxyEl = proxies[i];
-      const index = i;
-
-      createRoot((dispose) => {
-        disposeList.push(dispose);
-
+  // Let the effect own the rendered children and their cleanup. Only a
+  // preview change should recreate them.
+  createEffect(
+    on(result, (state) => {
+      if (!state) return;
+      const { draggable, sources, proxies, exiting, done } = state;
+      for (let index = 0; index < proxies.length; index++) {
+        const children = props.children;
         const content =
-          typeof props.children === 'function'
-            ? (props.children as (p: DragPreviewRenderProps) => JSX.Element)({
+          typeof children === 'function'
+            ? children({
                 draggable,
-                item: draggable.drag?.items?.[index] ?? null,
+                item: exiting ? null : (draggable.drag?.items[index] ?? null),
                 index,
                 sourceElement: sources[index],
                 exiting,
                 done,
               })
-            : props.children;
-
-        // Clear any previous content (e.g. from the active
-        // phase before exiting) then render into the proxy.
-        proxyEl.textContent = '';
-        insert(proxyEl, content as unknown as Accessor<JSX.Element>);
+            : children;
+        insert(proxies[index], content);
+      }
+      onCleanup(() => {
+        for (const proxy of proxies) proxy.replaceChildren();
       });
-    }
-  });
+    }),
+  );
 
-  onCleanup(cleanupRoots);
-
-  // This component renders nothing into its own position in the
-  // DOM tree. All content is inserted directly into proxy
-  // elements.
-  return undefined as unknown as JSX.Element;
+  return undefined;
 }

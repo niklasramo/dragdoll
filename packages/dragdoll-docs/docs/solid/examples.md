@@ -203,7 +203,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -228,7 +233,7 @@ body {
 
 ## Draggable Auto Scroll & Transforms
 
-Demonstrates auto-scrolling during drag and transparent CSS transform handling. The draggable element is always guaranteed to move in sync with the active sensor, regardless of any CSS transforms or zoom in the document. Auto-scroll kicks in when you drag near the window edges.
+A comprehensive Solid transform-normalization stress test with nested transforms, calc(), min(), max(), clamp(), one- through three-component individual transforms, every transform-box reference box, subpixel geometry, and auto-scroll.
 
 <div class="example"><iframe src="/dragdoll/examples/solid/002-draggable-auto-scroll/index.html"></iframe><a class="example-link" target="_blank" href="/dragdoll/examples/solid/002-draggable-auto-scroll/index.html" title="Open in a new tab"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="currentColor" d="M320 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l82.7 0L201.4 265.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L448 109.3l0 82.7c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160c0-17.7-14.3-32-32-32L320 0zM80 32C35.8 32 0 67.8 0 112L0 432c0 44.2 35.8 80 80 80l320 0c44.2 0 80-35.8 80-80l0-112c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 112c0 8.8-7.2 16-16 16L80 448c-8.8 0-16-7.2-16-16l0-320c0-8.8 7.2-16 16-16l112 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L80 32z"></path></svg></a></div>
 
@@ -243,10 +248,17 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-solid';
+import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 
-function DraggableCard() {
+const CARD_TRANSFORMS = ['content', 'fill', 'stroke', 'view'] as const;
+
+function DraggableCard(props: {
+  transform: (typeof CARD_TRANSFORMS)[number];
+  nextZIndex: () => number;
+}) {
   let element: HTMLDivElement | null = null;
+  const [zIndex, setZIndex] = createSignal(0);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor({
     computeSpeed: () => 100,
@@ -255,6 +267,9 @@ function DraggableCard() {
   const draggable = useDraggableAutoScroll(
     useDraggable([pointerSensor, keyboardSensor], () => ({
       elements: () => (element ? [element] : []),
+      onStart: () => {
+        setZIndex(props.nextZIndex());
+      },
     })),
     {
       targets: [
@@ -276,19 +291,32 @@ function DraggableCard() {
   };
 
   return (
-    <div ref={setRefs} class={`card draggable ${drag() ? 'dragging' : ''}`} tabIndex={0}>
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-        <path d="M278.6 9.4c-12.5-12.5-32.8-12.5-45.3 0l-64 64c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l9.4-9.4L224 224l-114.7 0 9.4-9.4c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-64 64c-12.5 12.5-12.5 32.8 0 45.3l64 64c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-9.4-9.4L224 288l0 114.7-9.4-9.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l64 64c12.5 12.5 32.8 12.5 45.3 0l64-64c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-9.4 9.4L288 288l114.7 0-9.4 9.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l64-64c12.5-12.5 12.5-32.8 0-45.3l-64-64c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l9.4 9.4L288 224l0-114.7 9.4 9.4c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-64-64z" />
-      </svg>
+    <div class="card-slot">
+      <div
+        ref={setRefs}
+        class={`card draggable ${drag() ? 'dragging' : ''}`}
+        data-transform={props.transform}
+        style={{ 'z-index': zIndex() }}
+        tabIndex={0}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+          <path d="M278.6 9.4c-12.5-12.5-32.8-12.5-45.3 0l-64 64c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l9.4-9.4L224 224l-114.7 0 9.4-9.4c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-64 64c-12.5 12.5-12.5 32.8 0 45.3l64 64c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-9.4-9.4L224 288l0 114.7-9.4-9.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l64 64c12.5 12.5 32.8 12.5 45.3 0l64-64c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-9.4 9.4L288 288l114.7 0-9.4 9.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l64-64c12.5-12.5 12.5-32.8 0-45.3l-64-64c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l9.4 9.4L288 224l0-114.7 9.4 9.4c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-64-64z" />
+        </svg>
+      </div>
     </div>
   );
 }
 
 function App() {
+  let currentZIndex = 0;
+  const nextZIndex = () => ++currentZIndex;
+
   return (
     <div class="card-container-outer">
       <div class="card-container">
-        <DraggableCard />
+        <For each={CARD_TRANSFORMS}>
+          {(transform) => <DraggableCard transform={transform} nextZIndex={nextZIndex} />}
+        </For>
       </div>
     </div>
   );
@@ -310,7 +338,7 @@ render(() => <App />, root);
     <title>Draggable Auto Scroll &amp; Transforms</title>
     <meta
       name="description"
-      content="Demonstrates auto-scrolling during drag and transparent CSS transform handling. The draggable element is always guaranteed to move in sync with the active sensor, regardless of any CSS transforms or zoom in the document. Auto-scroll kicks in when you drag near the window edges."
+      content="A comprehensive Solid transform-normalization stress test with nested transforms, calc(), min(), max(), clamp(), one- through three-component individual transforms, every transform-box reference box, subpixel geometry, and auto-scroll."
     />
     <meta
       name="viewport"
@@ -335,21 +363,94 @@ body {
 .card-container-outer {
   position: absolute;
   inset: 0;
-  transform: scale(1.2);
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 17.25px;
+  border: 3.5px solid transparent;
+  transform-box: border-box;
+  translate: calc(2% - 8px) calc(1% + 2px);
+  rotate: -2deg;
+  scale: 1.08 0.97;
+  transform: translateX(calc(8px - 4px)) skew(calc(1deg / 2), calc(-1deg / 2));
+  transform-origin: calc(50% + 11px) calc(50% - 7px);
 }
 
 .card-container {
   position: absolute;
   inset: 0;
-  transform: scale(0.5) skew(-5deg, -5deg);
+  display: grid;
+  grid-template-columns: repeat(2, 130px);
+  place-content: center;
+  gap: 34px 38px;
+  translate: min(3%, 18px) clamp(4px, 2%, 16px);
+  rotate: z 1deg;
+  scale: 0.88 0.94;
+  transform: skew(calc(-3deg + 0.5deg), calc(-2deg + 0.5deg));
+  transform-origin: calc(50% - 13px) calc(50% + 9px);
+}
+
+.card-slot {
+  position: relative;
+  width: 130px;
+  height: 130px;
 }
 
 .card.draggable {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translateX(-50%) translateY(-50%) scale(1.2);
-  transform-origin: 50% 50%;
+  left: 14px;
+  top: 14px;
+  transform-origin: calc(50% + 3px) calc(50% - 5px) 2px;
+}
+
+.card.draggable[data-transform='content'] {
+  box-sizing: content-box;
+  width: 76.5px;
+  height: 75.25px;
+  padding: 10.25px;
+  border-width: 2.5px;
+  transform-box: content-box;
+  translate: calc(25% * 2 - 38px) calc(25% - 17px);
+  rotate: z calc(1deg + 2deg);
+  scale: calc(1 + 0.1) calc(1 - 0.05);
+  transform: translateX(calc(8px - 2%)) rotate(calc(1deg + 1deg)) skewY(calc(-2deg + 1deg));
+}
+
+.card.draggable[data-transform='fill'] {
+  width: 101.5px;
+  height: 99.75px;
+  padding: 6.25px;
+  transform-box: fill-box;
+  translate: min(10%, 8px);
+  rotate: x 12deg;
+  scale: 105%;
+  transform: translateY(clamp(2px, 6%, 9px)) rotate(calc(3deg - 1deg));
+}
+
+.card.draggable[data-transform='stroke'] {
+  box-sizing: content-box;
+  width: 77.5px;
+  height: 76.25px;
+  padding: 8.25px;
+  border-width: 3.5px;
+  transform-box: stroke-box;
+  translate: calc(10% - 4px) calc(5% + 2px) 6px;
+  rotate: 1 1 0 8deg;
+  scale: -102% 98% 100%;
+  transform: translate(calc(2px + 1px), calc(4px / 2)) rotate(-2deg) skewX(calc(2deg - 1deg));
+}
+
+.card.draggable[data-transform='view'] {
+  width: 100.75px;
+  height: 99.5px;
+  padding: 7.75px;
+  border-width: 2.5px;
+  overflow: scroll;
+  scrollbar-gutter: stable;
+  transform-box: view-box;
+  translate: max(-8%, -10px) calc(10% / 2);
+  rotate: y -12deg;
+  scale: 0.95 1.06;
+  transform: translateX(calc(12px - 7px)) skew(calc(-1deg - 1deg), calc(0.5deg + 0.5deg));
 }
 ```
 
@@ -422,7 +523,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -661,7 +767,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -858,7 +969,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -1066,7 +1182,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -1103,7 +1224,6 @@ import { createContainmentModifier } from 'dragdoll';
 import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
 import { render } from 'solid-js/web';
 
-const THRESHOLD = 5;
 const GRID = 40;
 
 function DraggableCard() {
@@ -1112,11 +1232,6 @@ function DraggableCard() {
 
   const draggable = useDraggable([pointerSensor], {
     elements: () => (element ? [element] : []),
-    startPredicate: ({ event }) => {
-      const dx = event.x - event.startX;
-      const dy = event.y - event.startY;
-      return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-    },
     positionModifiers: [
       createContainmentModifier(
         () => ({
@@ -1265,7 +1380,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -1315,6 +1435,10 @@ function DraggableCard() {
 
   const draggableSettings: UseDraggableSettings = {
     elements: () => (element ? [element] : []),
+    // Intentionally overrides the default positionModifiers (which include
+    // startOffsetModifier). "Center under pointer" and "keep the grab point"
+    // are mutually exclusive, so we replace start-offset with this centering
+    // modifier rather than composing with it.
     positionModifiers: [
       (change, { drag, item, phase }) => {
         // Align the dragged element so that the pointer
@@ -1480,7 +1604,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -1532,6 +1661,10 @@ function DraggableCard() {
 
   const draggableSettings: UseDraggableSettings = {
     elements: () => (element ? [element] : []),
+    // The handle is a dedicated grip (touch-action: none in CSS), so there's no
+    // native scroll to disambiguate from — start the drag immediately instead
+    // of using the default touch long-press.
+    startPredicate: () => true,
     onStart: (drag) => {
       setSensorType(drag.sensor instanceof PointerSensor ? 'pointer' : 'keyboard');
     },
@@ -1730,7 +1863,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -1763,6 +1901,7 @@ Sometimes you might want to drag multiple elements at once and DragDoll provides
 
 ```tsx [index.tsx]
 /** @jsxImportSource solid-js */
+import { createDefaultStartPredicate } from 'dragdoll';
 import {
   useDraggable,
   UseDraggableSettings,
@@ -1771,6 +1910,12 @@ import {
 } from 'dragdoll-solid';
 import { For } from 'solid-js';
 import { render } from 'solid-js/web';
+
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling working and stops the browser from cancelling the drag when it would
+// otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate();
 
 function DraggableCard(props: { id: number; elementRefsMap: Map<number, HTMLDivElement | null> }) {
   let element: HTMLDivElement | null = null;
@@ -1781,9 +1926,9 @@ function DraggableCard(props: { id: number; elementRefsMap: Map<number, HTMLDivE
     elements: () => {
       return Array.from(props.elementRefsMap.values()).filter((ref) => !!ref);
     },
-    startPredicate: () => {
-      return !element?.classList.contains('dragging');
-    },
+    // Don't re-start while already dragging; otherwise defer to the default.
+    startPredicate: (data: Parameters<typeof defaultPredicate>[0]) =>
+      element?.classList.contains('dragging') ? false : defaultPredicate(data),
     onStart: (drag) => {
       drag.items.forEach((item) => {
         item.element.classList.add('dragging');
@@ -1958,7 +2103,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -1983,7 +2133,7 @@ body {
 
 ## Draggable - Start Threshold
 
-A draggable link element that requires 5px of movement before the drag starts. Clicking the link works normally. When drag starts, the element position is offset so the pointer stays at the original position relative to the element.
+A draggable link element showing the library's default drag activation with zero configuration. On desktop a plain click navigates the link while moving past a small threshold starts a drag; on touch a long-press starts the drag and native scrolling still works. The click after a real drag is suppressed automatically, and the element stays glued to the pointer.
 
 <div class="example"><iframe src="/dragdoll/examples/solid/010-draggable-start-threshold/index.html"></iframe><a class="example-link" target="_blank" href="/dragdoll/examples/solid/010-draggable-start-threshold/index.html" title="Open in a new tab"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="currentColor" d="M320 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l82.7 0L201.4 265.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L448 109.3l0 82.7c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160c0-17.7-14.3-32-32-32L320 0zM80 32C35.8 32 0 67.8 0 112L0 432c0 44.2 35.8 80 80 80l320 0c44.2 0 80-35.8 80-80l0-112c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 112c0 8.8-7.2 16-16 16L80 448c-8.8 0-16-7.2-16-16l0-320c0-8.8 7.2-16 16-16l112 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L80 32z"></path></svg></a></div>
 
@@ -1991,12 +2141,9 @@ A draggable link element that requires 5px of movement before the drag starts. C
 
 ```tsx [index.tsx]
 /** @jsxImportSource solid-js */
-import { DraggableModifier, PointerSensor, startOffsetModifier } from 'dragdoll';
 import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-
-const THRESHOLD = 5;
 
 function DraggableCard() {
   let element: HTMLAnchorElement | null = null;
@@ -2004,14 +2151,14 @@ function DraggableCard() {
   let zIndexCounter = 1;
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
 
+  // No startPredicate or positionModifiers needed — the library defaults handle
+  // a draggable link out of the box: a plain click navigates while a drag moves
+  // it (mouse/pen distance threshold), touch long-press starts the drag (native
+  // scroll otherwise), preventClickOnEnd blocks the post-drag click, and
+  // start-offset keeps the element glued to the pointer. Customize via
+  // `createDefaultStartPredicate({ ... })`.
   const draggable = useDraggable([pointerSensor], {
     elements: () => (element ? [element] : []),
-    startPredicate: ({ event }) => {
-      const dx = event.x - event.startX;
-      const dy = event.y - event.startY;
-      return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-    },
-    positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
     onStart: () => {
       setZIndex(++zIndexCounter);
     },
@@ -2061,7 +2208,7 @@ render(() => <App />, root);
     <title>Draggable - Start Threshold</title>
     <meta
       name="description"
-      content="A draggable link element that requires 5px of movement before the drag starts. Clicking the link works normally. When drag starts, the element position is offset so the pointer stays at the original position relative to the element."
+      content="A draggable link element showing the library's default drag activation with zero configuration. On desktop a plain click navigates the link while moving past a small threshold starts a drag; on touch a long-press starts the drag and native scrolling still works. The click after a real drag is suppressed automatically, and the element stays glued to the pointer."
     />
     <meta
       name="viewport"
@@ -2106,13 +2253,15 @@ body {
   font-size: 16px;
   font-weight: 600;
 
-  /* Prevent touch scrolling - REQUIRED for touch dragging */
-  touch-action: none;
+  /* Native scroll/zoom stays available on touch (via base.css's
+     `touch-action: manipulation`) until the long-press starts a drag. */
 
   /* Prevent tap highlight on mobile */
   -webkit-tap-highlight-color: transparent;
 
-  /* Prevent long-press context menu on mobile */
+  /* Suppress iOS Safari's long-press callout (Copy / Look Up menu).
+     createDefaultStartPredicate already handles the `contextmenu`
+     event used by other browsers. */
   -webkit-touch-callout: none;
 
   & svg {
@@ -2195,7 +2344,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -2228,12 +2382,7 @@ A draggable element with a 1 second touch delay. On touch devices, you must hold
 
 ```tsx [index.tsx]
 /** @jsxImportSource solid-js */
-import {
-  createTouchDelayPredicate,
-  DraggableModifier,
-  PointerSensor,
-  startOffsetModifier,
-} from 'dragdoll';
+import { createDefaultStartPredicate } from 'dragdoll';
 import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
 import { render } from 'solid-js/web';
 
@@ -2243,8 +2392,9 @@ function DraggableCard() {
 
   const draggable = useDraggable([pointerSensor], {
     elements: () => (element ? [element] : []),
-    startPredicate: createTouchDelayPredicate({ touchDelay: 1000 }),
-    positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
+    // Customize the touch long-press delay (default 250ms). Start-offset
+    // compensation is on by default, so no position modifier is needed.
+    startPredicate: createDefaultStartPredicate({ touchStartDelay: 1000 }),
   });
   const drag = useDraggableDrag(draggable);
 
@@ -2316,6 +2466,8 @@ body {
   position: relative;
   flex-grow: 0;
   flex-shrink: 0;
+  /* Native pan/zoom stays available on touch (via base.css's
+     `touch-action: manipulation`) until the long-press starts a drag. */
 }
 ```
 
@@ -2388,7 +2540,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -2662,7 +2819,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -2883,6 +3045,7 @@ render(() => <App />, root);
 
 .card.draggable {
   position: relative;
+  flex-shrink: 0;
   transform: scale(1.15);
   transform-origin: 50% 50%;
 
@@ -2988,7 +3151,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -3022,6 +3190,11 @@ A basic example of using DndObserver with Draggable and Droppable elements. Here
 ```tsx [index.tsx]
 /** @jsxImportSource solid-js */
 import {
+  createDefaultStartPredicate,
+  type KeyboardMotionSensor,
+  type PointerSensor,
+} from 'dragdoll';
+import {
   DndObserverContext,
   useDndObserver,
   useDraggable,
@@ -3036,6 +3209,12 @@ import { render } from 'solid-js/web';
 // Shared mutable counter — Solid components run once so this is stable.
 let currentZIndex = 1;
 
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling working and stops the browser from cancelling the drag when it would
+// otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
+
 function DraggableCard() {
   let element: HTMLDivElement | null = null;
   const [zIndex, setZIndex] = createSignal(1);
@@ -3045,7 +3224,9 @@ function DraggableCard() {
   // Settings object is created once (Solid components don't re-run).
   const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
-    startPredicate: () => !element?.classList.contains('dragging'),
+    // Don't re-start while already dragging; otherwise defer to the default.
+    startPredicate: (data: Parameters<typeof defaultPredicate>[0]) =>
+      element?.classList.contains('dragging') ? false : defaultPredicate(data),
     onStart: () => {
       setZIndex(++currentZIndex);
     },
@@ -3322,7 +3503,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -3359,8 +3545,11 @@ import {
   AdvancedCollisionData,
   AdvancedCollisionDetector,
   AnyDraggable,
+  createDefaultStartPredicate,
   DndObserver,
   Droppable,
+  type KeyboardMotionSensor,
+  type PointerSensor,
 } from 'dragdoll';
 import {
   DndObserverContext,
@@ -3374,6 +3563,12 @@ import {
 } from 'dragdoll-solid';
 import { createSignal, For, JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+
+// Shared, stateless default start predicate. Composing it (instead of starting
+// immediately) gives touch devices the long-press behavior, which keeps native
+// scrolling (the lists scroll!) working and stops the browser from cancelling
+// the drag when it would otherwise claim the gesture as a scroll.
+const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
 
 type ListId = 'left' | 'right';
 
@@ -3396,7 +3591,9 @@ function createDragPreviewElement(element: HTMLElement, draggableId: string): HT
   clone.style.top = `${rect.top}px`;
   clone.style.transform = '';
   clone.classList.add('drag-preview', 'dragging');
+  clone.setAttribute('aria-hidden', 'true');
   clone.setAttribute('data-id', draggableId);
+  clone.tabIndex = -1;
   dragContainer.appendChild(clone);
   return clone;
 }
@@ -3477,7 +3674,10 @@ function DraggableCard(props: {
         return [createDragPreviewElement(element, props.draggableId)];
       },
       frozenStyles: (): ('width' | 'height')[] => ['width', 'height'],
-      startPredicate: () => !element?.classList.contains('animate'),
+      // Don't start while the drop animation is playing; otherwise defer to the
+      // default (touch long-press keeps the lists scrollable, mouse threshold).
+      startPredicate: (data: Parameters<typeof defaultPredicate>[0]) =>
+        element?.classList.contains('animate') ? false : defaultPredicate(data),
       onStart: () => {
         element?.classList.add('dragging', 'hidden');
         props.onDragStart(props.draggableId);
@@ -3953,7 +4153,12 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {
@@ -4002,6 +4207,7 @@ A sortable list with two interaction modes. (1) Pointer drag: drag items via mou
 import {
   AdvancedCollisionData,
   AdvancedCollisionDetector,
+  createDefaultStartPredicate,
   DndObserver,
   DraggableModifier,
   Droppable,
@@ -4025,7 +4231,9 @@ import { render } from 'solid-js/web';
 // ---------
 
 const ITEM_COUNT = 100;
-const POINTER_START_THRESHOLD_SQ = 8 * 8;
+
+// Shared, stateless default start predicate reused by every item's sensor.
+const pointerStartPredicate = createDefaultStartPredicate<PointerSensor>();
 const SWAP_ANIM_DURATION = 150;
 const DROP_ANIM_DURATION = 150;
 const CANCEL_ANIM_DURATION = 200;
@@ -4057,12 +4265,6 @@ interface A11yDragState {
 // ---------
 // Utilities
 // ---------
-
-function isAboveThreshold(x: number, y: number, sx: number, sy: number, thSq: number): boolean {
-  const dx = x - sx;
-  const dy = y - sy;
-  return dx * dx + dy * dy >= thSq;
-}
 
 const detector = (ctx: DndObserver<AdvancedCollisionData>) => new AdvancedCollisionDetector(ctx);
 
@@ -4486,29 +4688,15 @@ function App() {
         dragPreview: true,
         dragPreviewContainer: dragContainer,
         dragPreviewExitTimeout: DRAG_PREVIEW_EXIT_TIMEOUT,
-        startPredicate: ({
-          event,
-        }: {
-          event: {
-            x: number;
-            y: number;
-            startX: number;
-            startY: number;
-          };
-        }) => {
-          if (a11yDrag()) return false;
-          return isAboveThreshold(
-            event.x,
-            event.y,
-            event.startX,
-            event.startY,
-            POINTER_START_THRESHOLD_SQ,
-          )
-            ? true
-            : undefined;
-        },
+        // Use the default start predicate (mouse/pen distance threshold, touch
+        // long-press, native interactive content left alone), but never start a
+        // pointer drag while an accessible keyboard drag is in progress.
+        startPredicate: (data: Parameters<typeof pointerStartPredicate>[0]) =>
+          a11yDrag() ? false : pointerStartPredicate(data),
+        // Overrides positionModifiers, so startOffsetModifier (a default
+        // modifier) must be re-included explicitly here.
         positionModifiers: [
-          startOffsetModifier as unknown as DraggableModifier<PointerSensor>,
+          startOffsetModifier,
           ((c) => {
             c.x = 0;
             return c;
@@ -4825,7 +5013,9 @@ body {
     color: var(--item-color);
     background: var(--item-bg-color);
     border: 1px solid var(--item-border-color);
-    touch-action: none;
+    /* No touch-action: none — the default start predicate uses a long-press on
+       touch, so the list stays natively scrollable until a drag starts. */
+    touch-action: manipulation;
     border-radius: inherit;
     text-decoration: none;
     white-space: nowrap;
@@ -4948,7 +5138,1773 @@ body {
 
   &.draggable {
     cursor: grab;
-    touch-action: none;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
+  }
+
+  &.dragging {
+    cursor: grabbing;
+    background-color: var(--card-bgColor--drag);
+    color: var(--card-color--drag);
+
+    & svg {
+      fill: var(--card-color--drag);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:focus-visible {
+        outline: 1px solid var(--card-bgColor--drag);
+      }
+    }
+  }
+}
+```
+
+:::
+
+## Virtualized Kanban - Solid
+
+A Solid DragDoll virtualized Kanban demo with three independently scrolling columns, transform-positioned cards, layout-derived synthetic rects for mounted item droppables, one shared pointer sensor and draggable, independent column auto-scroll, empty-column drops, and cross-column sorting. This pointer-focused example omits keyboard sorting; production boards should add keyboard controls and live-region announcements.
+
+<div class="example"><iframe src="/dragdoll/examples/solid/017-virtualized-kanban/index.html"></iframe><a class="example-link" target="_blank" href="/dragdoll/examples/solid/017-virtualized-kanban/index.html" title="Open in a new tab"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="currentColor" d="M320 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l82.7 0L201.4 265.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L448 109.3l0 82.7c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160c0-17.7-14.3-32-32-32L320 0zM80 32C35.8 32 0 67.8 0 112L0 432c0 44.2 35.8 80 80 80l320 0c44.2 0 80-35.8 80-80l0-112c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 112c0 8.8-7.2 16-16 16L80 448c-8.8 0-16-7.2-16-16l0-320c0-8.8 7.2-16 16-16l112 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L80 32z"></path></svg></a></div>
+
+::: code-group
+
+```tsx [index.tsx]
+/** @jsxImportSource solid-js */
+import {
+  AdvancedCollisionData,
+  AdvancedCollisionDetector,
+  AutoScrollItemTarget,
+  createDefaultStartPredicate,
+  DndObserver,
+  DraggableOptions,
+  Droppable,
+  PointerSensor,
+  SensorEventType,
+} from 'dragdoll';
+import {
+  useDndObserver,
+  useDraggable,
+  useDraggableAutoScroll,
+  usePointerSensor,
+  useSensorCallback,
+} from 'dragdoll-solid';
+import { onCleanup, onMount } from 'solid-js';
+import { render } from 'solid-js/web';
+
+const COLUMN_IDS = ['todo', 'doing', 'done'] as const;
+const INITIAL_CARD_COUNT = 1000;
+const CARD_HEIGHT = 40;
+const CARD_GAP = 8;
+const CARD_STRIDE = CARD_HEIGHT + CARD_GAP;
+const COLUMN_HEIGHT = 500;
+const COLUMN_WIDTH = 200;
+const COLUMN_PADDING = 16;
+const OVERSCAN = 5;
+const SWAP_OVERLAP_THRESHOLD = 51;
+const MOUSE_START_DISTANCE = 5;
+const TOUCH_START_DELAY = 250;
+const PREVIEW_EXIT_FALLBACK_TIMEOUT = 1000;
+const PREVIEW_EXIT_TIMEOUT_PADDING = 50;
+const DND_GROUP = 'kanban-card';
+const DND_GROUPS = new Set([DND_GROUP]);
+const FROZEN_STYLES: NonNullable<DraggableOptions<PointerSensor>['frozenStyles']> = () => [
+  'width',
+  'height',
+];
+const CAPTURE_POINTER: NonNullable<DraggableOptions<PointerSensor>['capturePointer']> = ({
+  drag,
+}) => drag.items[0]?.element || null;
+const PREVENT_NATIVE_DRAG = (event: DragEvent) => event.preventDefault();
+const CLIENT_RECT = { x: 0, y: 0, width: 0, height: 0 };
+const EMPTY_CLIENT_RECT = { x: 0, y: 0, width: 0, height: 0 };
+
+type ColumnId = (typeof COLUMN_IDS)[number];
+
+type Card = {
+  id: string;
+  title: string;
+};
+
+type Column = {
+  id: ColumnId;
+  title: string;
+  cards: Card[];
+};
+
+type CardLocation = {
+  columnId: ColumnId;
+  index: number;
+};
+
+const COLLISION_TARGET: CardLocation = { columnId: 'todo', index: 0 };
+
+type ColumnLayout = {
+  columnId: ColumnId;
+  scrollElement: HTMLElement;
+  listElement: HTMLElement;
+  countElement: HTMLElement;
+  containerDroppable: Droppable;
+  itemDroppables: Map<string, Droppable>;
+  droppablesToAdd: Droppable[];
+  droppablesToRemove: Droppable[];
+  mountedShells: Map<string, HTMLElement>;
+  scrollTop: number;
+  cardCount: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  clientRect: DOMRect | null;
+  firstVisibleIndex: number;
+  lastVisibleIndex: number;
+  renderStart: number;
+  renderEnd: number;
+  frameId: number;
+  scrollHandler: () => void;
+  transitionStartHandler: (event: TransitionEvent) => void;
+  transitionEndHandler: (event: TransitionEvent) => void;
+  positioningFrames: Map<Element, number>;
+  layoutFrames: Map<Element, number>;
+  enteringFrames: Map<Element, number>;
+  exitTimers: Map<Element, number>;
+  exitingShells: Map<string, HTMLElement>;
+  previousY: Map<string, number>;
+};
+
+type KanbanDroppableData =
+  { type: 'card'; cardId: string; columnId: ColumnId } | { type: 'column'; columnId: ColumnId };
+
+type PendingStart = {
+  cardId: string;
+  shell: HTMLElement;
+};
+
+type DragState = {
+  cardId: string;
+  preview: HTMLElement;
+  originalLocation: CardLocation;
+  originalRect: DOMRect;
+};
+
+type PingPongSlot = {
+  columnId: ColumnId;
+  index: number;
+};
+
+function createCards(columnId: ColumnId, count: number): Card[] {
+  const cards: Card[] = [];
+  for (let i = 0; i < count; i++) {
+    cards.push({ id: `${columnId}-${i}`, title: `${columnId.toUpperCase()} card ${i + 1}` });
+  }
+  return cards;
+}
+
+class VirtualKanbanController {
+  private readonly columnById = new Map<ColumnId, Column>();
+  private readonly layoutById = new Map<ColumnId, ColumnLayout>();
+  private readonly cardLocation = new Map<string, CardLocation>();
+  private readonly defaultStartPredicate = createDefaultStartPredicate<PointerSensor>({
+    touchStartDelay: TOUCH_START_DELAY,
+    distanceThreshold: MOUSE_START_DISTANCE,
+  });
+
+  private pendingStart: PendingStart | null = null;
+  private activeDrag: DragState | null = null;
+  private readonly pingPongSlot: PingPongSlot = { columnId: 'todo', index: 0 };
+  private hasPingPongSlot = false;
+  private addedCardCount = 0;
+  private resizeFrameId = 0;
+  private enteringCardIds = new Set<string>();
+  private exitingCardIds = new Set<string>();
+  private exitingPreviews = new Map<HTMLElement, () => void>();
+  private autoScrollTargetList: AutoScrollItemTarget[] = [];
+
+  constructor(
+    private readonly board: HTMLElement,
+    private readonly dndObserver: DndObserver<AdvancedCollisionData>,
+  ) {}
+
+  init() {
+    this.initColumns();
+    this.renderBoard();
+    this.board.addEventListener('click', this.onBoardClick);
+    this.board.addEventListener('scroll', this.onViewportScroll, { passive: true });
+    window.addEventListener('scroll', this.onViewportScroll, { passive: true });
+    window.addEventListener('resize', this.onResize, { passive: true });
+  }
+
+  destroy() {
+    this.board.removeEventListener('click', this.onBoardClick);
+    this.board.removeEventListener('scroll', this.onViewportScroll);
+    window.removeEventListener('scroll', this.onViewportScroll);
+    window.removeEventListener('resize', this.onResize);
+    if (this.resizeFrameId) cancelAnimationFrame(this.resizeFrameId);
+    this.resizeFrameId = 0;
+
+    for (const columnId of COLUMN_IDS) {
+      const layout = this.layoutById.get(columnId);
+      if (!layout) continue;
+
+      layout.scrollElement.removeEventListener('scroll', layout.scrollHandler);
+      layout.listElement.removeEventListener('transitionstart', layout.transitionStartHandler);
+      layout.listElement.removeEventListener('transitionend', layout.transitionEndHandler);
+      layout.listElement.removeEventListener('transitioncancel', layout.transitionEndHandler);
+      if (layout.frameId) cancelAnimationFrame(layout.frameId);
+      for (const frameId of layout.positioningFrames.values()) cancelAnimationFrame(frameId);
+      layout.positioningFrames.clear();
+      for (const frameId of layout.layoutFrames.values()) cancelAnimationFrame(frameId);
+      layout.layoutFrames.clear();
+      for (const frameId of layout.enteringFrames.values()) cancelAnimationFrame(frameId);
+      layout.enteringFrames.clear();
+      for (const timerId of layout.exitTimers.values()) window.clearTimeout(timerId);
+      layout.exitTimers.clear();
+      layout.exitingShells.clear();
+
+      for (const droppable of layout.itemDroppables.values()) {
+        this.dndObserver.removeDroppables([droppable]);
+        droppable.destroy();
+      }
+      this.dndObserver.removeDroppables([layout.containerDroppable]);
+      layout.containerDroppable.destroy();
+      layout.listElement.textContent = '';
+    }
+
+    this.activeDrag?.preview.remove();
+    for (const cleanup of this.exitingPreviews.values()) cleanup();
+    this.exitingPreviews.clear();
+    this.layoutById.clear();
+    this.columnById.clear();
+    this.cardLocation.clear();
+    this.pendingStart = null;
+    this.activeDrag = null;
+    this.hasPingPongSlot = false;
+    this.enteringCardIds.clear();
+    this.exitingCardIds.clear();
+    this.autoScrollTargetList.length = 0;
+  }
+
+  elements(): HTMLElement[] | null {
+    const pending = this.pendingStart;
+    this.pendingStart = null;
+    if (!pending?.shell.isConnected) return null;
+
+    const sourceRect = pending.shell.getBoundingClientRect();
+    const originalLocation = this.cardLocation.get(pending.cardId);
+    if (!originalLocation) return null;
+
+    const preview = this.createPreview(pending.shell, sourceRect);
+    this.activeDrag = {
+      cardId: pending.cardId,
+      preview,
+      originalLocation: { ...originalLocation },
+      originalRect: new DOMRect(sourceRect.x, sourceRect.y, sourceRect.width, sourceRect.height),
+    };
+
+    return [preview];
+  }
+
+  startPredicate: NonNullable<DraggableOptions<PointerSensor>['startPredicate']> = (data) => {
+    if (this.activeDrag) {
+      this.pendingStart = null;
+      return false;
+    }
+
+    if (data.event.type === 'start') {
+      if (this.isInteractiveTarget(data.event.target)) {
+        this.pendingStart = null;
+        return false;
+      }
+
+      const shell = this.getStartShell(data.event.target);
+      const cardId = shell?.dataset.sgKey || '';
+      if (!shell || !this.cardLocation.has(cardId)) {
+        this.pendingStart = null;
+        return false;
+      }
+      this.pendingStart = { cardId, shell };
+    } else if (!this.pendingStart) {
+      return false;
+    }
+
+    const result = this.defaultStartPredicate(data);
+    if (result === false) this.pendingStart = null;
+    return result;
+  };
+
+  onStart() {
+    this.hasPingPongSlot = false;
+    if (!this.activeDrag) return;
+
+    const location = this.cardLocation.get(this.activeDrag.cardId);
+    if (location) this.renderColumn(location.columnId);
+  }
+
+  onMove() {
+    this.hasPingPongSlot = false;
+  }
+
+  onEnd(endEventType: string | undefined) {
+    this.finishDrag(endEventType === 'cancel');
+    this.pendingStart = null;
+  }
+
+  clearPendingStart() {
+    this.pendingStart = null;
+  }
+
+  onCollide(collisions: readonly AdvancedCollisionData[]) {
+    if (!this.activeDrag) return;
+
+    const target = this.collisionTarget(collisions);
+    if (!target) return;
+
+    const current = this.cardLocation.get(this.activeDrag.cardId);
+    if (!current) return;
+
+    const targetCards = this.columnById.get(target.columnId)!.cards;
+    const isContainerEnd = target.index >= targetCards.length;
+    const isAlreadyAtEnd = current.index === targetCards.length - 1;
+    if (
+      current.columnId === target.columnId &&
+      (current.index === target.index || (isContainerEnd && isAlreadyAtEnd))
+    ) {
+      return;
+    }
+
+    if (
+      this.hasPingPongSlot &&
+      this.pingPongSlot.columnId === target.columnId &&
+      this.pingPongSlot.index === target.index
+    ) {
+      return;
+    }
+
+    this.moveCard(this.activeDrag.cardId, target.columnId, target.index, true);
+  }
+
+  autoScrollTargets() {
+    return this.autoScrollTargetList;
+  }
+
+  private initColumns() {
+    this.columnById.set('todo', {
+      id: 'todo',
+      title: 'Todo',
+      cards: createCards('todo', INITIAL_CARD_COUNT),
+    });
+    this.columnById.set('doing', {
+      id: 'doing',
+      title: 'Doing',
+      cards: createCards('doing', INITIAL_CARD_COUNT),
+    });
+    this.columnById.set('done', { id: 'done', title: 'Done', cards: [] });
+
+    for (const columnId of COLUMN_IDS) {
+      const column = this.columnById.get(columnId)!;
+      this.updateLocationRange(column, 0);
+    }
+  }
+
+  private updateLocationRange(column: Column, startIndex: number, endIndex = column.cards.length) {
+    const cards = column.cards;
+    const end = Math.min(cards.length, endIndex);
+    for (let i = startIndex; i < end; i++) {
+      const cardId = cards[i].id;
+      const location = this.cardLocation.get(cardId);
+      if (location) {
+        location.columnId = column.id;
+        location.index = i;
+      } else {
+        this.cardLocation.set(cardId, { columnId: column.id, index: i });
+      }
+    }
+  }
+
+  private createAddedCard(columnId: ColumnId): Card {
+    const number = ++this.addedCardCount;
+    return {
+      id: `${columnId}-added-${number}`,
+      title: `${columnId.toUpperCase()} new card ${number}`,
+    };
+  }
+
+  addCard(columnId: ColumnId) {
+    const column = this.columnById.get(columnId);
+    const layout = this.layoutById.get(columnId);
+    if (!column || !layout) return;
+
+    const previousY = this.captureColumnY(columnId);
+    const card = this.createAddedCard(columnId);
+    this.enteringCardIds.add(card.id);
+    column.cards.unshift(card);
+    this.updateLocationRange(column, 0);
+    layout.scrollElement.scrollTop = 0;
+    layout.scrollTop = 0;
+    this.renderColumn(columnId, previousY);
+    if (this.activeDrag) this.refreshAfterRender();
+  }
+
+  removeCard(cardId: string) {
+    if (this.activeDrag?.cardId === cardId) return;
+
+    const location = this.cardLocation.get(cardId);
+    if (!location) return;
+
+    const layout = this.layoutById.get(location.columnId)!;
+    const removedShell = layout.mountedShells.get(cardId);
+    const activeElement = document.activeElement;
+    const shouldRestoreFocus = !!removedShell?.contains(activeElement);
+    if (shouldRestoreFocus && activeElement instanceof HTMLElement) activeElement.blur();
+
+    const previousY = this.captureColumnY(location.columnId);
+    const column = this.columnById.get(location.columnId)!;
+    column.cards.splice(location.index, 1);
+    this.cardLocation.delete(cardId);
+    this.enteringCardIds.delete(cardId);
+    this.exitingCardIds.add(cardId);
+    this.updateLocationRange(column, location.index);
+
+    this.renderColumn(location.columnId, previousY);
+    if (shouldRestoreFocus) {
+      const focusCard = column.cards[Math.min(location.index, column.cards.length - 1)];
+      const focusTarget =
+        (focusCard
+          ? layout.mountedShells.get(focusCard.id)?.querySelector<HTMLButtonElement>('button')
+          : null) ??
+        this.board.querySelector<HTMLButtonElement>(`[data-add-card="${location.columnId}"]`);
+      focusTarget?.focus();
+    }
+    if (this.activeDrag) this.refreshAfterRender();
+  }
+
+  private getColumnRect(layout: ColumnLayout): DOMRect {
+    return (layout.clientRect ??= layout.scrollElement.getBoundingClientRect());
+  }
+
+  private invalidateColumnRect(layout: ColumnLayout) {
+    layout.clientRect = null;
+  }
+
+  private invalidateAllColumnRects() {
+    for (const layout of this.layoutById.values()) this.invalidateColumnRect(layout);
+  }
+
+  private getCardClientRect(columnId: ColumnId, index: number) {
+    const layout = this.layoutById.get(columnId)!;
+    const rect = this.getColumnRect(layout);
+    CLIENT_RECT.x = rect.left + COLUMN_PADDING;
+    CLIENT_RECT.y = rect.top + COLUMN_PADDING + index * CARD_STRIDE - layout.scrollTop;
+    CLIENT_RECT.width = layout.viewportWidth - COLUMN_PADDING * 2;
+    CLIENT_RECT.height = CARD_HEIGHT;
+    return CLIENT_RECT;
+  }
+
+  private getColumnClientRect(layout: ColumnLayout) {
+    const rect = this.getColumnRect(layout);
+    CLIENT_RECT.x = rect.left;
+    CLIENT_RECT.y = rect.top;
+    CLIENT_RECT.width = layout.viewportWidth;
+    CLIENT_RECT.height = layout.viewportHeight;
+    return CLIENT_RECT;
+  }
+
+  private getListHeight(cardCount: number) {
+    return Math.max(
+      cardCount > 0 ? cardCount * CARD_STRIDE - CARD_GAP + COLUMN_PADDING * 2 : 0,
+      COLUMN_HEIGHT,
+    );
+  }
+
+  private computeVisibleRange(layout: ColumnLayout) {
+    const column = this.columnById.get(layout.columnId)!;
+    const count = column.cards.length;
+    if (count < layout.cardCount) {
+      const maxScrollTop = Math.max(0, this.getListHeight(count) - layout.viewportHeight);
+      if (layout.scrollTop > maxScrollTop) layout.scrollTop = maxScrollTop;
+    }
+    layout.cardCount = count;
+
+    if (count === 0) {
+      layout.firstVisibleIndex = 0;
+      layout.lastVisibleIndex = -1;
+      layout.renderStart = 0;
+      layout.renderEnd = -1;
+      return;
+    }
+
+    const firstVisibleIndex = Math.floor(layout.scrollTop / CARD_STRIDE);
+    const visibleCount = Math.ceil(layout.viewportHeight / CARD_STRIDE);
+    layout.firstVisibleIndex = firstVisibleIndex;
+    layout.lastVisibleIndex = Math.min(count - 1, firstVisibleIndex + visibleCount);
+    layout.renderStart = Math.max(0, firstVisibleIndex - OVERSCAN);
+    layout.renderEnd = Math.min(count - 1, firstVisibleIndex + visibleCount + OVERSCAN);
+  }
+
+  private createCardShell(card: Card): HTMLElement {
+    const shell = document.createElement('div');
+    shell.className = 'kanban-card-shell';
+    shell.dataset.sgKey = card.id;
+    shell.draggable = false;
+    shell.setAttribute('role', 'listitem');
+
+    const cardElement = document.createElement('div');
+    cardElement.className = 'kanban-card';
+    cardElement.draggable = false;
+
+    const title = document.createElement('span');
+    title.className = 'kanban-card-title';
+    title.textContent = card.title;
+
+    const removeButton = document.createElement('button');
+    removeButton.className = 'kanban-card-remove';
+    removeButton.type = 'button';
+    removeButton.dataset.removeCard = card.id;
+    removeButton.setAttribute('aria-label', `Remove ${card.title}`);
+    removeButton.textContent = 'x';
+    removeButton.draggable = false;
+
+    cardElement.append(title, removeButton);
+    shell.appendChild(cardElement);
+
+    shell.addEventListener('dragstart', PREVENT_NATIVE_DRAG);
+    return shell;
+  }
+
+  private setShellY(shell: HTMLElement, y: number) {
+    const nextY = `${y}px`;
+    if (shell.style.getPropertyValue('--kanban-card-y') === nextY) return false;
+    shell.style.setProperty('--kanban-card-y', nextY);
+    return true;
+  }
+
+  private getShellY(shell: HTMLElement) {
+    const y = Number.parseFloat(shell.style.getPropertyValue('--kanban-card-y'));
+    return Number.isFinite(y) ? y : 0;
+  }
+
+  private captureColumnY(columnId: ColumnId) {
+    const layout = this.layoutById.get(columnId)!;
+    const positions = layout.previousY;
+    positions.clear();
+
+    for (const [cardId, shell] of layout.mountedShells) {
+      positions.set(cardId, this.getShellY(shell));
+    }
+
+    return positions;
+  }
+
+  private cancelShellLayoutFrame(layout: ColumnLayout, shell: HTMLElement) {
+    const frameId = layout.layoutFrames.get(shell);
+    if (frameId !== undefined) {
+      cancelAnimationFrame(frameId);
+      layout.layoutFrames.delete(shell);
+    }
+  }
+
+  private scheduleShellLayoutTransition(layout: ColumnLayout, shell: HTMLElement, offsetY: number) {
+    this.cancelShellLayoutFrame(layout, shell);
+    shell.classList.add('kanban-card-no-layout-transition');
+    shell.style.setProperty('--kanban-card-offset-y', `${offsetY}px`);
+
+    const frameId = requestAnimationFrame(() => {
+      layout.layoutFrames.delete(shell);
+      shell.classList.remove('kanban-card-no-layout-transition');
+      shell.style.setProperty('--kanban-card-offset-y', '0px');
+    });
+    layout.layoutFrames.set(shell, frameId);
+  }
+
+  private removeExitingShell(layout: ColumnLayout, cardId: string) {
+    const shell = layout.exitingShells.get(cardId);
+    if (!shell) return;
+
+    this.exitingCardIds.delete(cardId);
+    const timerId = layout.exitTimers.get(shell);
+    if (timerId !== undefined) {
+      window.clearTimeout(timerId);
+      layout.exitTimers.delete(shell);
+    }
+    layout.exitingShells.delete(cardId);
+    shell.remove();
+  }
+
+  private scheduleShellExit(layout: ColumnLayout, cardId: string, shell: HTMLElement) {
+    this.exitingCardIds.delete(cardId);
+    this.cancelShellLayoutFrame(layout, shell);
+    shell.style.setProperty('--kanban-card-offset-y', '0px');
+    shell.classList.add('kanban-card-exiting');
+    shell.setAttribute('aria-hidden', 'true');
+    layout.exitingShells.set(cardId, shell);
+
+    const timerId = window.setTimeout(() => {
+      layout.exitTimers.delete(shell);
+      layout.exitingShells.delete(cardId);
+      shell.remove();
+    }, 350);
+    layout.exitTimers.set(shell, timerId);
+  }
+
+  private scheduleShellEnter(layout: ColumnLayout, shell: HTMLElement, cardId: string) {
+    this.enteringCardIds.delete(cardId);
+    shell.classList.add('kanban-card-entering');
+
+    const firstFrame = requestAnimationFrame(() => {
+      const secondFrame = requestAnimationFrame(() => {
+        layout.enteringFrames.delete(shell);
+        shell.classList.remove('kanban-card-entering');
+      });
+      layout.enteringFrames.set(shell, secondFrame);
+    });
+    layout.enteringFrames.set(shell, firstFrame);
+  }
+
+  private createCardDroppable(cardId: string, shell: HTMLElement): Droppable {
+    const location = this.cardLocation.get(cardId)!;
+    return new Droppable(shell, {
+      accept: DND_GROUPS,
+      data: { type: 'card', cardId, columnId: location.columnId } satisfies KanbanDroppableData,
+      computeClientRect: (droppable) => {
+        const data = droppable.data as KanbanDroppableData;
+        if (data.type !== 'card') return EMPTY_CLIENT_RECT;
+        const current = this.cardLocation.get(data.cardId);
+        if (!current) return EMPTY_CLIENT_RECT;
+        data.columnId = current.columnId;
+        return this.getCardClientRect(current.columnId, current.index);
+      },
+    });
+  }
+
+  private syncColumnWindow(columnId: ColumnId, previousY?: Map<string, number>) {
+    const column = this.columnById.get(columnId)!;
+    const layout = this.layoutById.get(columnId)!;
+    const mounted = layout.mountedShells;
+    const cards = column.cards;
+    const droppablesToAdd = layout.droppablesToAdd;
+    const droppablesToRemove = layout.droppablesToRemove;
+    droppablesToAdd.length = 0;
+    droppablesToRemove.length = 0;
+
+    const listHeight = `${this.getListHeight(cards.length)}px`;
+    const cardCount = `${cards.length}`;
+    if (layout.listElement.style.height !== listHeight) {
+      layout.listElement.style.height = listHeight;
+    }
+    const countChanged = layout.countElement.textContent !== cardCount;
+    if (countChanged) layout.countElement.textContent = cardCount;
+
+    let previousShell: HTMLElement | null = null;
+    for (let i = layout.renderStart; i <= layout.renderEnd; i++) {
+      const card = cards[i];
+      if (!card) continue;
+
+      let shell = mounted.get(card.id);
+      const isNewShell = !shell;
+      const isPlaceholder = this.activeDrag?.cardId === card.id;
+      const y = i * CARD_STRIDE;
+      if (!shell) {
+        this.removeExitingShell(layout, card.id);
+        shell = this.createCardShell(card);
+        mounted.set(card.id, shell);
+        shell.classList.toggle('kanban-card-placeholder', isPlaceholder);
+        if (this.enteringCardIds.has(card.id)) {
+          this.scheduleShellEnter(layout, shell, card.id);
+        }
+
+        const droppable = this.createCardDroppable(card.id, shell);
+        layout.itemDroppables.set(card.id, droppable);
+        droppablesToAdd.push(droppable);
+      }
+
+      const positionChanged = this.setShellY(shell, y);
+      shell.classList.toggle('kanban-card-placeholder', isPlaceholder);
+      if (isNewShell || positionChanged) shell.setAttribute('aria-posinset', `${i + 1}`);
+      if (isNewShell || countChanged) shell.setAttribute('aria-setsize', cardCount);
+      const oldY = previousY?.get(card.id);
+      if (oldY !== undefined && oldY !== y && !this.enteringCardIds.has(card.id)) {
+        this.scheduleShellLayoutTransition(layout, shell, oldY - y);
+      }
+
+      const referenceNode: ChildNode | null = previousShell
+        ? previousShell.nextSibling
+        : layout.listElement.firstChild;
+      if (shell !== referenceNode) {
+        layout.listElement.insertBefore(shell, referenceNode);
+      }
+      previousShell = shell;
+    }
+
+    for (const [cardId, shell] of mounted) {
+      const location = this.cardLocation.get(cardId);
+      if (
+        location?.columnId === columnId &&
+        location.index >= layout.renderStart &&
+        location.index <= layout.renderEnd
+      ) {
+        continue;
+      }
+
+      const droppable = layout.itemDroppables.get(cardId);
+      if (droppable) {
+        droppablesToRemove.push(droppable);
+        layout.itemDroppables.delete(cardId);
+      }
+
+      const enteringFrame = layout.enteringFrames.get(shell);
+      if (enteringFrame !== undefined) {
+        cancelAnimationFrame(enteringFrame);
+        layout.enteringFrames.delete(shell);
+      }
+      mounted.delete(cardId);
+      if (this.exitingCardIds.has(cardId)) {
+        this.scheduleShellExit(layout, cardId, shell);
+      } else {
+        this.cancelShellLayoutFrame(layout, shell);
+        shell.remove();
+      }
+    }
+
+    if (droppablesToRemove.length) {
+      this.dndObserver.removeDroppables(droppablesToRemove);
+      for (const droppable of droppablesToRemove) droppable.destroy();
+    }
+    if (droppablesToAdd.length) this.dndObserver.addDroppables(droppablesToAdd);
+  }
+
+  private renderColumn(columnId: ColumnId, previousY?: Map<string, number>) {
+    const layout = this.layoutById.get(columnId)!;
+    this.computeVisibleRange(layout);
+    this.syncColumnWindow(columnId, previousY);
+  }
+
+  private refreshAfterRender(clearTargets = false) {
+    if (clearTargets) this.dndObserver.clearTargets();
+    this.dndObserver.updateDroppableClientRects();
+    if (this.activeDrag) this.dndObserver.detectCollisions();
+  }
+
+  private scheduleColumnRefresh(columnId: ColumnId) {
+    const layout = this.layoutById.get(columnId)!;
+    if (layout.frameId) return;
+
+    layout.frameId = requestAnimationFrame(() => {
+      layout.frameId = 0;
+      this.renderColumn(columnId);
+      if (this.activeDrag) this.refreshAfterRender();
+    });
+  }
+
+  private createPositioningTransitionHandlers(listElement: HTMLElement) {
+    const positioningFrames = new Map<Element, number>();
+
+    const transitionStartHandler = (event: TransitionEvent) => {
+      const target = event.target as HTMLElement;
+      if (event.propertyName !== 'transform' || target.parentElement !== listElement) return;
+
+      const pendingFrame = positioningFrames.get(target);
+      if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
+      positioningFrames.delete(target);
+      target.classList.add('kanban-card-positioning');
+    };
+
+    const transitionEndHandler = (event: TransitionEvent) => {
+      const target = event.target as HTMLElement;
+      if (event.propertyName !== 'transform' || target.parentElement !== listElement) return;
+
+      const pendingFrame = requestAnimationFrame(() => {
+        positioningFrames.delete(target);
+        target.classList.remove('kanban-card-positioning');
+      });
+      positioningFrames.set(target, pendingFrame);
+    };
+
+    return { transitionStartHandler, transitionEndHandler, positioningFrames };
+  }
+
+  private createColumnLayout(columnId: ColumnId): ColumnLayout {
+    const columnRoot = this.board.querySelector(`[data-column-id="${columnId}"]`) as HTMLElement;
+    const scrollElement = columnRoot.querySelector('[data-column-scroll]') as HTMLElement;
+    const listElement = columnRoot.querySelector('[data-column-list]') as HTMLElement;
+    const countElement = this.board.querySelector(
+      `[data-column-count="${columnId}"]`,
+    ) as HTMLElement;
+
+    const scrollHandler = () => {
+      const layout = this.layoutById.get(columnId);
+      if (!layout) return;
+      layout.scrollTop = scrollElement.scrollTop;
+      this.scheduleColumnRefresh(columnId);
+    };
+    const { transitionStartHandler, transitionEndHandler, positioningFrames } =
+      this.createPositioningTransitionHandlers(listElement);
+
+    const layout = {
+      columnId,
+      scrollElement,
+      listElement,
+      countElement,
+      containerDroppable: null as unknown as Droppable,
+      itemDroppables: new Map<string, Droppable>(),
+      droppablesToAdd: [],
+      droppablesToRemove: [],
+      mountedShells: new Map<string, HTMLElement>(),
+      scrollTop: scrollElement.scrollTop,
+      cardCount: this.columnById.get(columnId)!.cards.length,
+      viewportWidth: scrollElement.clientWidth || COLUMN_WIDTH,
+      viewportHeight: scrollElement.clientHeight || COLUMN_HEIGHT,
+      clientRect: null,
+      firstVisibleIndex: 0,
+      lastVisibleIndex: -1,
+      renderStart: 0,
+      renderEnd: -1,
+      frameId: 0,
+      scrollHandler,
+      transitionStartHandler,
+      transitionEndHandler,
+      positioningFrames,
+      layoutFrames: new Map<Element, number>(),
+      enteringFrames: new Map<Element, number>(),
+      exitTimers: new Map<Element, number>(),
+      exitingShells: new Map<string, HTMLElement>(),
+      previousY: new Map<string, number>(),
+    } satisfies ColumnLayout;
+
+    layout.containerDroppable = new Droppable(scrollElement, {
+      accept: DND_GROUPS,
+      data: { type: 'column', columnId } satisfies KanbanDroppableData,
+      computeClientRect: () => this.getColumnClientRect(layout),
+    });
+
+    scrollElement.addEventListener('scroll', scrollHandler, { passive: true });
+    listElement.addEventListener('transitionstart', transitionStartHandler);
+    listElement.addEventListener('transitionend', transitionEndHandler);
+    listElement.addEventListener('transitioncancel', transitionEndHandler);
+    return layout;
+  }
+
+  private renderBoard() {
+    this.board.style.setProperty('--column-width', `${COLUMN_WIDTH}px`);
+    this.board.style.setProperty('--column-height', `${COLUMN_HEIGHT}px`);
+    this.autoScrollTargetList.length = 0;
+
+    for (const columnId of COLUMN_IDS) {
+      const layout = this.createColumnLayout(columnId);
+      this.layoutById.set(columnId, layout);
+      this.dndObserver.addDroppables([layout.containerDroppable]);
+      this.autoScrollTargetList.push({
+        element: layout.scrollElement,
+        axis: 'y',
+        priority: 2,
+        scrollPadding: { top: Infinity, bottom: Infinity },
+      });
+    }
+
+    for (const columnId of COLUMN_IDS) this.renderColumn(columnId);
+
+    this.autoScrollTargetList.push({
+      element: window,
+      axis: 'y',
+      priority: 0,
+      padding: { top: Infinity, bottom: Infinity },
+    });
+  }
+
+  private isInteractiveTarget(target: EventTarget | null): boolean {
+    const element = target instanceof Element ? target : null;
+    return !!element?.closest(
+      'button,a,input,textarea,select,[contenteditable]:not([contenteditable="false"])',
+    );
+  }
+
+  private onBoardClick = (event: MouseEvent) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const addButton = target?.closest('[data-add-card]') as HTMLButtonElement | null;
+    const columnId = addButton?.dataset.addCard as ColumnId | undefined;
+    if (addButton && columnId && this.board.contains(addButton) && this.columnById.has(columnId)) {
+      this.addCard(columnId);
+      return;
+    }
+
+    const removeButton = target?.closest('[data-remove-card]') as HTMLButtonElement | null;
+    const cardId = removeButton?.dataset.removeCard;
+    if (removeButton && cardId && this.board.contains(removeButton)) {
+      this.removeCard(cardId);
+    }
+  };
+
+  private getStartShell(target: EventTarget | null): HTMLElement | null {
+    const element = target instanceof Element ? target : null;
+    const shell = element?.closest('[data-sg-key]') as HTMLElement | null;
+    return shell && this.board.contains(shell) ? shell : null;
+  }
+
+  private createPreview(shell: HTMLElement, sourceRect: DOMRect): HTMLElement {
+    const preview = shell.cloneNode(true) as HTMLElement;
+    const boardStyle = getComputedStyle(this.board);
+    const style = preview.style;
+
+    preview.classList.add('kanban-drag-preview');
+    preview.classList.remove('kanban-card-placeholder');
+    preview.classList.remove(
+      'kanban-card-entering',
+      'kanban-card-exiting',
+      'kanban-card-no-layout-transition',
+      'kanban-card-positioning',
+    );
+    preview.setAttribute('aria-hidden', 'true');
+    style.left = `${sourceRect.left}px`;
+    style.top = `${sourceRect.top}px`;
+    style.width = `${sourceRect.width}px`;
+    style.height = `${sourceRect.height}px`;
+    style.transform = 'none';
+    style.setProperty('--kanban-card-y', '0px');
+    style.setProperty('--kanban-card-offset-y', '0px');
+    style.setProperty(
+      '--kanban-layout-duration',
+      boardStyle.getPropertyValue('--kanban-layout-duration'),
+    );
+    style.setProperty(
+      '--kanban-layout-easing',
+      boardStyle.getPropertyValue('--kanban-layout-easing'),
+    );
+    document.body.appendChild(preview);
+    return preview;
+  }
+
+  private durationToMilliseconds(value: string): number | null {
+    const duration = value.trim();
+    if (!duration) return null;
+
+    if (duration.endsWith('ms')) {
+      const milliseconds = Number.parseFloat(duration);
+      return Number.isFinite(milliseconds) ? milliseconds : null;
+    }
+
+    if (duration.endsWith('s')) {
+      const seconds = Number.parseFloat(duration);
+      return Number.isFinite(seconds) ? seconds * 1000 : null;
+    }
+
+    return null;
+  }
+
+  private getPreviewExitTimeout(preview: HTMLElement) {
+    const duration = this.durationToMilliseconds(
+      getComputedStyle(preview).getPropertyValue('--kanban-layout-duration'),
+    );
+    return (duration ?? PREVIEW_EXIT_FALLBACK_TIMEOUT) + PREVIEW_EXIT_TIMEOUT_PADDING;
+  }
+
+  private getTargetRect(cardId: string, fallbackRect: DOMRect): DOMRect {
+    const location = this.cardLocation.get(cardId);
+    if (!location) return fallbackRect;
+
+    const layout = this.layoutById.get(location.columnId)!;
+    const droppable = layout.itemDroppables.get(cardId);
+    const rect =
+      droppable?.getClientRect() ?? this.getCardClientRect(location.columnId, location.index);
+    return new DOMRect(rect.x, rect.y, rect.width, rect.height);
+  }
+
+  private animatePreviewToRect(preview: HTMLElement, targetRect: DOMRect, onDone: () => void) {
+    const currentRect = preview.getBoundingClientRect();
+    const dx = targetRect.left - currentRect.left;
+    const dy = targetRect.top - currentRect.top;
+    const currentTransform = preview.style.transform;
+    const hasMovement = Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5;
+    let cleaned = false;
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      window.clearTimeout(timeoutId);
+      preview.removeEventListener('transitionend', onTransitionEnd);
+      preview.removeEventListener('transitioncancel', onTransitionEnd);
+      onDone();
+    };
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.target === preview && e.propertyName === (hasMovement ? 'transform' : 'opacity')) {
+        cleanup();
+      }
+    };
+    const timeoutId = window.setTimeout(cleanup, this.getPreviewExitTimeout(preview));
+
+    preview.addEventListener('transitionend', onTransitionEnd);
+    preview.addEventListener('transitioncancel', onTransitionEnd);
+    preview.classList.add('is-exiting');
+    void preview.offsetHeight;
+    if (hasMovement) {
+      preview.style.transform = `translate(${dx}px, ${dy}px) ${currentTransform}`;
+    }
+    return cleanup;
+  }
+
+  private restoreOriginalLocation(drag: DragState) {
+    const current = this.cardLocation.get(drag.cardId);
+    if (!current) return;
+
+    this.moveCard(drag.cardId, drag.originalLocation.columnId, drag.originalLocation.index, false);
+  }
+
+  private finishDrag(cancelled: boolean) {
+    const drag = this.activeDrag;
+    if (!drag) return;
+
+    this.activeDrag = null;
+    this.hasPingPongSlot = false;
+
+    if (cancelled) this.restoreOriginalLocation(drag);
+    this.enteringCardIds.delete(drag.cardId);
+    this.exitingCardIds.delete(drag.cardId);
+
+    for (const columnId of COLUMN_IDS) this.renderColumn(columnId);
+    this.dndObserver.updateDroppableClientRects();
+
+    const targetRect = cancelled
+      ? drag.originalRect
+      : this.getTargetRect(drag.cardId, drag.originalRect);
+    const cleanup = this.animatePreviewToRect(drag.preview, targetRect, () => {
+      this.exitingPreviews.delete(drag.preview);
+      drag.preview.remove();
+    });
+    this.exitingPreviews.set(drag.preview, cleanup);
+  }
+
+  private moveCard(cardId: string, toColumnId: ColumnId, toIndex: number, updateGuard: boolean) {
+    const from = this.cardLocation.get(cardId);
+    if (!from) return false;
+
+    const fromColumnId = from.columnId;
+    const fromIndex = from.index;
+    const fromColumn = this.columnById.get(fromColumnId)!;
+    const toColumn = this.columnById.get(toColumnId)!;
+    const fromCards = fromColumn.cards;
+    const toCards = toColumn.cards;
+    const maxIndex = toCards.length;
+    const nextIndex = Math.max(0, Math.min(toIndex, maxIndex));
+
+    if (fromColumnId === toColumnId && fromIndex === nextIndex) return false;
+    if (updateGuard) {
+      this.pingPongSlot.columnId = fromColumnId;
+      this.pingPongSlot.index = fromIndex;
+      this.hasPingPongSlot = true;
+    }
+
+    const fromPreviousY = this.captureColumnY(fromColumnId);
+    const toPreviousY =
+      fromColumnId === toColumnId ? fromPreviousY : this.captureColumnY(toColumnId);
+    const card = fromCards[fromIndex];
+    fromCards.splice(fromIndex, 1);
+    if (fromColumnId !== toColumnId) {
+      this.enteringCardIds.add(cardId);
+      this.exitingCardIds.add(cardId);
+    }
+    toCards.splice(nextIndex, 0, card);
+
+    if (fromColumnId === toColumnId) {
+      this.updateLocationRange(
+        fromColumn,
+        Math.min(fromIndex, nextIndex),
+        Math.max(fromIndex, nextIndex) + 1,
+      );
+    } else {
+      this.updateLocationRange(fromColumn, fromIndex);
+      this.updateLocationRange(toColumn, nextIndex);
+    }
+
+    this.renderColumn(fromColumnId, fromPreviousY);
+    if (fromColumnId !== toColumnId) this.renderColumn(toColumnId, toPreviousY);
+    this.refreshAfterRender(fromColumnId !== toColumnId);
+    return true;
+  }
+
+  private collisionTarget(collisions: readonly AdvancedCollisionData[]) {
+    let closestColumn: ColumnId | null = null;
+    let closestCardId: string | null = null;
+    let closestCardScore = 0;
+    let activeCardHasTopScore = false;
+    const activeCardId = this.activeDrag?.cardId;
+    if (!activeCardId) return null;
+
+    for (let i = 0; i < collisions.length; i++) {
+      const collision = collisions[i]!;
+      const droppable = this.dndObserver.droppables.get(collision.droppableId);
+      const data = droppable?.data as KanbanDroppableData | undefined;
+      if (!data) continue;
+
+      if (i === 0 && data.type === 'column' && collision.intersectionScore > 50) {
+        closestColumn = data.columnId;
+        continue;
+      }
+
+      if (data.type === 'card') {
+        if (collision.intersectionScore < SWAP_OVERLAP_THRESHOLD) {
+          closestColumn = null;
+          break;
+        }
+
+        if (!closestCardScore) {
+          closestCardScore = collision.intersectionScore;
+          closestColumn = null;
+        } else if (collision.intersectionScore < closestCardScore) {
+          break;
+        }
+
+        if (data.cardId === activeCardId) {
+          activeCardHasTopScore = true;
+        } else if (!closestCardId) {
+          closestCardId = data.cardId;
+        }
+        continue;
+      }
+    }
+
+    if (closestCardId && !activeCardHasTopScore) {
+      const location = this.cardLocation.get(closestCardId);
+      if (location) {
+        COLLISION_TARGET.columnId = location.columnId;
+        COLLISION_TARGET.index = location.index;
+        return COLLISION_TARGET;
+      }
+    }
+
+    if (!closestColumn) return null;
+    const cards = this.columnById.get(closestColumn)!.cards;
+    COLLISION_TARGET.columnId = closestColumn;
+    COLLISION_TARGET.index = cards.length;
+    return COLLISION_TARGET;
+  }
+
+  private onResize = () => {
+    if (this.resizeFrameId) return;
+    this.resizeFrameId = requestAnimationFrame(() => {
+      this.resizeFrameId = 0;
+      for (const columnId of COLUMN_IDS) {
+        const layout = this.layoutById.get(columnId)!;
+        layout.scrollTop = layout.scrollElement.scrollTop;
+        layout.viewportWidth = layout.scrollElement.clientWidth || COLUMN_WIDTH;
+        layout.viewportHeight = layout.scrollElement.clientHeight || COLUMN_HEIGHT;
+        layout.clientRect = layout.scrollElement.getBoundingClientRect();
+      }
+      for (const columnId of COLUMN_IDS) this.renderColumn(columnId);
+      if (this.activeDrag) this.refreshAfterRender();
+    });
+  };
+
+  private onViewportScroll = () => {
+    this.invalidateAllColumnRects();
+  };
+}
+
+function KanbanBoard() {
+  let boardElement: HTMLDivElement | undefined;
+  let controller: VirtualKanbanController | null = null;
+
+  const dndObserver = useDndObserver<AdvancedCollisionData>({
+    collisionDetector: (ctx) => new AdvancedCollisionDetector(ctx),
+    onStart: () => controller?.onStart(),
+    onMove: () => controller?.onMove(),
+    onCollide: ({ collisions }) => controller?.onCollide(collisions),
+  });
+  const [pointerSensor, setPointerSensorRef] = usePointerSensor({ sourceEvents: 'pointer' });
+  useSensorCallback(pointerSensor, SensorEventType.Cancel, (_event) =>
+    controller?.clearPendingStart(),
+  );
+  useSensorCallback(pointerSensor, SensorEventType.End, (_event) =>
+    controller?.clearPendingStart(),
+  );
+  const draggable = useDraggable([pointerSensor], () => ({
+    elements: () => controller?.elements() ?? null,
+    startPredicate: (data) => (controller ? controller.startPredicate(data) : false),
+    dndGroups: DND_GROUPS,
+    frozenStyles: FROZEN_STYLES,
+    capturePointer: CAPTURE_POINTER,
+    onEnd: ({ endEvent }) => controller?.onEnd(endEvent?.type),
+    dndObserver: dndObserver(),
+  }));
+  useDraggableAutoScroll(draggable, {
+    smoothStop: true,
+    targets: () => controller?.autoScrollTargets() ?? [],
+  });
+
+  onMount(() => {
+    const observer = dndObserver();
+    if (!boardElement || !observer) return;
+
+    controller = new VirtualKanbanController(boardElement, observer);
+    controller.init();
+  });
+
+  onCleanup(() => {
+    controller?.destroy();
+    controller = null;
+  });
+
+  return (
+    <main class="kanban-demo" aria-label="Virtualized Kanban board">
+      <div
+        ref={(node) => {
+          boardElement = node;
+          setPointerSensorRef(node);
+        }}
+        class="kanban-board"
+        data-kanban-board
+      >
+        <section
+          class="kanban-column"
+          data-column-id="todo"
+          aria-labelledby="kanban-column-title-todo"
+        >
+          <header class="kanban-column-header">
+            <h2 id="kanban-column-title-todo" class="kanban-column-title">
+              Todo
+            </h2>
+            <span class="kanban-header-actions">
+              <span class="kanban-count" data-column-count="todo">
+                0
+              </span>
+              <button
+                class="kanban-add-card"
+                type="button"
+                data-add-card="todo"
+                aria-label="Add card to Todo"
+              >
+                +
+              </button>
+            </span>
+          </header>
+          <div class="kanban-scroll" data-column-scroll>
+            <div
+              class="kanban-list"
+              data-column-list
+              role="list"
+              aria-labelledby="kanban-column-title-todo"
+            />
+          </div>
+        </section>
+
+        <section
+          class="kanban-column"
+          data-column-id="doing"
+          aria-labelledby="kanban-column-title-doing"
+        >
+          <header class="kanban-column-header">
+            <h2 id="kanban-column-title-doing" class="kanban-column-title">
+              Doing
+            </h2>
+            <span class="kanban-header-actions">
+              <span class="kanban-count" data-column-count="doing">
+                0
+              </span>
+              <button
+                class="kanban-add-card"
+                type="button"
+                data-add-card="doing"
+                aria-label="Add card to Doing"
+              >
+                +
+              </button>
+            </span>
+          </header>
+          <div class="kanban-scroll" data-column-scroll>
+            <div
+              class="kanban-list"
+              data-column-list
+              role="list"
+              aria-labelledby="kanban-column-title-doing"
+            />
+          </div>
+        </section>
+
+        <section
+          class="kanban-column"
+          data-column-id="done"
+          aria-labelledby="kanban-column-title-done"
+        >
+          <header class="kanban-column-header">
+            <h2 id="kanban-column-title-done" class="kanban-column-title">
+              Done
+            </h2>
+            <span class="kanban-header-actions">
+              <span class="kanban-count" data-column-count="done">
+                0
+              </span>
+              <button
+                class="kanban-add-card"
+                type="button"
+                data-add-card="done"
+                aria-label="Add card to Done"
+              >
+                +
+              </button>
+            </span>
+          </header>
+          <div class="kanban-scroll" data-column-scroll>
+            <div
+              class="kanban-list"
+              data-column-list
+              role="list"
+              aria-labelledby="kanban-column-title-done"
+            />
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+const root = document.getElementById('root');
+if (!root) {
+  throw new Error('Failed to find the root element');
+}
+
+render(() => <KanbanBoard />, root);
+```
+
+```html [index.html]
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Virtualized Kanban - Solid</title>
+    <meta
+      name="description"
+      content="A Solid DragDoll virtualized Kanban demo with three independently scrolling columns, transform-positioned cards, layout-derived synthetic rects for mounted item droppables, one shared pointer sensor and draggable, independent column auto-scroll, empty-column drops, and cross-column sorting. This pointer-focused example omits keyboard sorting; production boards should add keyboard controls and live-region announcements."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="index.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="index.tsx"></script>
+  </body>
+</html>
+```
+
+```css [index.css]
+:root {
+  --color: rgba(255, 255, 245, 0.86);
+  --bg-color: #111;
+  --column-width: 200px;
+  --column-height: 500px;
+  --column-padding: 16px;
+  --card-height: 40px;
+  --card-radius: 6px;
+  --kanban-hidden-scale: 0.8;
+  --kanban-layout-duration: 0.25s;
+  --kanban-layout-easing: linear(
+    0,
+    0.04 4%,
+    0.16 10%,
+    0.4 20%,
+    0.66 32%,
+    0.86 44%,
+    0.98 54%,
+    1.04 64%,
+    1.05 72%,
+    1.03 80%,
+    1.01 90%,
+    1
+  );
+  --kanban-visibility-duration: 0.25s;
+  --kanban-visibility-easing: linear(
+    0,
+    0.04 4%,
+    0.16 10%,
+    0.4 20%,
+    0.66 32%,
+    0.86 44%,
+    0.98 54%,
+    1.04 64%,
+    1.05 72%,
+    1.03 80%,
+    1.01 90%,
+    1
+  );
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+  background: var(--bg-color);
+  color: var(--color);
+}
+
+body {
+  margin: 0;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+.kanban-demo {
+  min-height: 600px;
+  padding: 32px;
+  display: grid;
+  place-items: center;
+}
+
+.kanban-board {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 4px;
+}
+
+.kanban-column {
+  width: var(--column-width);
+  flex: 0 0 var(--column-width);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(24, 24, 24, 0.92);
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24);
+}
+
+.kanban-column-header {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 var(--column-padding);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.kanban-column-title {
+  margin: 0;
+  font: inherit;
+}
+
+.kanban-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kanban-count {
+  min-width: 28px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: rgba(255, 255, 245, 0.72);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kanban-add-card {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  color: rgba(255, 255, 245, 0.78);
+  background: rgba(255, 255, 255, 0.07);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kanban-add-card:hover {
+  color: rgba(255, 255, 245, 0.96);
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.kanban-add-card:focus-visible {
+  outline: 2px solid #65d98a;
+  outline-offset: 2px;
+}
+
+.kanban-scroll {
+  height: var(--column-height);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+.kanban-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+
+.kanban-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.24);
+  border: 3px solid rgba(24, 24, 24, 0.92);
+  border-radius: 999px;
+}
+
+.kanban-list {
+  position: relative;
+  min-height: 100%;
+  padding: var(--column-padding);
+}
+
+.kanban-card-shell {
+  --kanban-card-y: 0px;
+  --kanban-card-offset-y: 0px;
+  position: absolute;
+  top: var(--column-padding);
+  left: var(--column-padding);
+  width: calc(100% - var(--column-padding) * 2);
+  height: var(--card-height);
+  transform: translateY(var(--kanban-card-y)) translateY(var(--kanban-card-offset-y));
+  overflow-anchor: none;
+  contain: layout;
+  transition: transform var(--kanban-layout-duration) var(--kanban-layout-easing);
+}
+
+.kanban-card-shell.kanban-card-no-layout-transition {
+  transition: none;
+}
+
+.kanban-card-shell.kanban-card-positioning {
+  z-index: 2;
+}
+
+.kanban-card {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: var(--card-radius);
+  color: rgba(255, 255, 245, 0.88);
+  background: #242424;
+  font-size: 13px;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: grab;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    opacity var(--kanban-visibility-duration) var(--kanban-visibility-easing),
+    transform var(--kanban-visibility-duration) var(--kanban-visibility-easing),
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.kanban-card::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: #65d98a;
+}
+
+.kanban-card-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kanban-card-remove {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: rgba(255, 255, 245, 0.58);
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kanban-card-remove:hover {
+  color: rgba(255, 255, 245, 0.94);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.kanban-card-remove:focus-visible {
+  outline: 2px solid #65d98a;
+  outline-offset: -2px;
+}
+
+.kanban-card:hover {
+  background: #2b2b2b;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.kanban-card:focus-visible {
+  outline: 2px solid #65d98a;
+  outline-offset: -2px;
+}
+
+.kanban-card-placeholder .kanban-card {
+  opacity: 0.34;
+}
+
+.kanban-card-entering .kanban-card {
+  opacity: 0;
+  transform: scale(var(--kanban-hidden-scale));
+}
+
+.kanban-card-exiting {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.kanban-card-exiting .kanban-card {
+  opacity: 0;
+  transform: scale(var(--kanban-hidden-scale));
+}
+
+.kanban-drag-preview {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9999;
+  margin: 0;
+  contain: layout;
+  transition: none;
+}
+
+.kanban-drag-preview .kanban-card {
+  cursor: grabbing;
+  color: #fff;
+  background: #163621;
+  border-color: #65d98a;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+}
+
+.kanban-drag-preview.is-exiting {
+  transition:
+    opacity var(--kanban-layout-duration) ease-out,
+    transform var(--kanban-layout-duration) var(--kanban-layout-easing);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kanban-board {
+    --kanban-layout-duration: 0.01ms;
+    --kanban-visibility-duration: 0.01ms;
+  }
+}
+
+@media (max-width: 760px) {
+  .kanban-demo {
+    justify-content: start;
+    padding: 20px;
+  }
+}
+```
+
+```css [base.css]
+:root {
+  --bg-color: #111;
+  --color: rgba(255, 255, 245, 0.86);
+  --theme-color: #ff5555;
+  --card-color: rgba(0, 0, 0, 0.7);
+  --card-bgColor: var(--theme-color);
+  --card-color--focus: var(--card-color);
+  --card-bgColor--focus: #db55ff;
+  --card-color--drag: var(--card-color);
+  --card-bgColor--drag: #55ff9c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  background: var(--bg-color);
+  color: var(--color);
+  background-size: 40px 40px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+.card {
+  display: flex;
+  justify-content: safe center;
+  align-items: safe center;
+  width: 100px;
+  height: 100px;
+  background-color: var(--card-bgColor);
+  color: var(--card-color);
+  border-radius: 7px;
+  border: 1.5px solid var(--bg-color);
+  font-size: 30px;
+
+  & svg {
+    width: 1em;
+    height: 1em;
+    fill: var(--card-color);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover,
+    &:focus-visible {
+      background-color: var(--card-bgColor--focus);
+      color: var(--card-color--focus);
+
+      & svg {
+        fill: var(--card-color--focus);
+      }
+    }
+
+    &:focus-visible {
+      outline-offset: 4px;
+      outline: 1px solid var(--card-bgColor--focus);
+    }
+  }
+
+  &.draggable {
+    cursor: grab;
+    /* Allow native touch scroll/zoom. The default start predicate uses a
+       long-press to start a drag on touch (and prevents scroll itself during an
+       active drag), so `touch-action: none` is unnecessary and would just block
+       scrolling. Only set `touch-action: none` on dedicated non-scrolling grips
+       (e.g. a drag handle), and start the drag immediately there. */
+    touch-action: manipulation;
   }
 
   &.dragging {

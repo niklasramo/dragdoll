@@ -63,10 +63,7 @@ The current sensor move event. When drag starts this will be the start event. Re
 
 ```ts
 type endEvent =
-  | S['_events_type']['end']
-  | S['_events_type']['cancel']
-  | S['_events_type']['destroy']
-  | null;
+  S['_events_type']['end'] | S['_events_type']['cancel'] | S['_events_type']['destroy'] | null;
 ```
 
 The sensor event that ended the drag. This will stay `null` (even when drag ends) if [`draggable.stop()`](/draggable#stop) is called manually, because there is no specific event to link the ending to. Read-only.
@@ -86,3 +83,15 @@ type isEnded = boolean;
 ```
 
 A boolean that indicates whether the drag process has ended. Read-only.
+
+### data
+
+```ts
+type data = { [key: string]: any };
+```
+
+A consumer-controlled key-value bag scoped to a single drag. A fresh empty object is created at the start of every drag, so there's no leakage between drags and no cleanup needed.
+
+Use this to attach per-drag metadata (the item being dragged, source/target ids, modifier-key state at drag-start, etc.) without keeping an external `Map` keyed by drag instance. Items the drag is moving have their own [`DraggableDragItem.data`](/draggable-drag-item#data) slot for per-item metadata.
+
+See the [Per-drag custom data](/tips-and-tricks#per-drag-custom-data) tips section for the canonical "one shared Draggable backing N items" pattern.
