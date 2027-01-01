@@ -14,12 +14,12 @@ npm install dragdoll@2
 With peer dependencies:
 
 ```bash
-npm install dragdoll@2 eventti@^4.0.4 tikki@^3.0.2
+npm install dragdoll@2 eventti@^4.1.0 tikki@^3.0.2
 ```
 
 ## Peer Dependencies
 
-- [`eventti`](https://github.com/niklasramo/eventti) (^4.0.4)
+- [`eventti`](https://github.com/niklasramo/eventti) (^4.1.0)
   - Used for emitting all the events.
 - [`tikki`](https://github.com/niklasramo/tikki) (^3.0.2)
   - Used for batching DOM operations when necessary (reads and writes).
@@ -32,7 +32,7 @@ It's possible to use `dragdoll` via CDN by adding an `importmap` to your HTML fi
 <script type="importmap">
   {
     "imports": {
-      "eventti": "https://cdn.jsdelivr.net/npm/eventti@4.0.4/dist/index.js",
+      "eventti": "https://cdn.jsdelivr.net/npm/eventti@4.1.0/dist/index.js",
       "tikki": "https://cdn.jsdelivr.net/npm/tikki@3.0.2/dist/index.js",
       "dragdoll": "https://cdn.jsdelivr.net/npm/dragdoll@2.0.0/dist/index.js"
     }

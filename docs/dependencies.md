@@ -2,7 +2,7 @@
 
 ## Key Dependencies
 
-- `eventti` - Event emitter library used for all event handling.
+- `eventti` (`^4.1.0`) - Handles events. Version 4.1.0 fixes listener ID reuse during `once()` cleanup and the broken TypeScript declarations in 4.0.4.
 - `tikki` - Animation ticker used for frame-based updates with read/write phase batching.
 
 DragDoll computes rectangle distances and resolves offset containers internally. These helpers follow the rendered tree across shadow boundaries.

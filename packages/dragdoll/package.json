@@ -67,7 +67,7 @@
     "ts:check": "tsc --noEmit"
   },
   "peerDependencies": {
-    "eventti": "^4.0.4",
+    "eventti": "^4.1.0",
     "tikki": "^3.0.2"
   }
 }

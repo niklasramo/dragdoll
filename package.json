@@ -44,9 +44,9 @@
     "esbuild": "0.28.2",
     "esbuild-plugin-solid": "0.6.0",
     "eslint": "10.17.0",
-    "eslint-config-prettier": "10.2.0",
+    "eslint-config-prettier": "10.3.0",
     "eslint-plugin-simple-import-sort": "14.0.0",
-    "eventti": "4.0.4",
+    "eventti": "4.1.0",
     "globals": "17.15.1",
     "jsdom": "31.3.0",
     "prettier": "3.10.3",
@@ -63,8 +63,8 @@
     "vitepress": "1.6.4",
     "vitest": "5.1.2",
     "vitest-browser-react": "2.3.0",
-    "vue": "3.5.48",
-    "webdriverio": "10.2.0"
+    "vue": "3.5.49",
+    "webdriverio": "10.3.0"
   },
   "overrides": {
     "esbuild": "$esbuild",

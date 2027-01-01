@@ -13,7 +13,7 @@ npm install dragdoll-solid@2
 With peer dependencies:
 
 ```bash
-npm install dragdoll-solid@2 dragdoll@2 eventti@^4.0.4 tikki@^3.0.2 solid-js@^1.9.4
+npm install dragdoll-solid@2 dragdoll@2 eventti@^4.1.0 tikki@^3.0.2 solid-js@^1.9.4
 ```
 
 ## Peer Dependencies
