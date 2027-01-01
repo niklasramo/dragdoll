@@ -1,5 +1,6 @@
 import { DndObserver } from 'dragdoll/dnd-observer';
 import { Draggable } from 'dragdoll/draggable';
+import type { PointerSensor } from 'dragdoll/sensors/pointer';
 import { useDraggable, usePointerSensor } from 'dragdoll-solid';
 import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,7 +69,7 @@ describe('useDraggable', () => {
     it('should create draggable when sensor with element is provided', async () => {
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;
@@ -88,7 +89,7 @@ describe('useDraggable', () => {
     it('should destroy draggable on dispose', async () => {
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;
@@ -118,7 +119,7 @@ describe('useDraggable', () => {
     it('should auto-generate an id when not provided', async () => {
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;
@@ -138,7 +139,7 @@ describe('useDraggable', () => {
     it('should use the provided id', async () => {
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;
@@ -161,7 +162,7 @@ describe('useDraggable', () => {
     it('should set sensors on the Draggable', async () => {
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;
@@ -181,7 +182,7 @@ describe('useDraggable', () => {
     it('should filter out null sensors', async () => {
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;
@@ -205,7 +206,7 @@ describe('useDraggable', () => {
       const observer = new DndObserver();
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;
@@ -228,7 +229,7 @@ describe('useDraggable', () => {
       const observer = new DndObserver();
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;
@@ -254,7 +255,7 @@ describe('useDraggable', () => {
     it('should handle double destroy safely', async () => {
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;
@@ -330,7 +331,7 @@ describe('useDraggable', () => {
     it('should accept dragPreview setting without error', async () => {
       let dispose!: () => void;
       let sensor!: Accessor<import('dragdoll/sensors/pointer').PointerSensor | null>;
-      let draggable!: Accessor<Draggable | null>;
+      let draggable!: Accessor<Draggable<PointerSensor> | null>;
 
       createRoot((d) => {
         dispose = d;

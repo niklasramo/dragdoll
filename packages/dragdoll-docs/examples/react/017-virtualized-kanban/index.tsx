@@ -1,10 +1,10 @@
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AutoScrollItemTarget,
+  type AutoScrollItemTarget,
   createDefaultStartPredicate,
   DndObserver,
-  DraggableOptions,
+  type DraggableOptions,
   Droppable,
   PointerSensor,
 } from 'dragdoll';
@@ -1111,7 +1111,7 @@ class VirtualKanbanController {
 }
 
 function KanbanBoard() {
-  const boardRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<VirtualKanbanController | null>(null);
 
   const collisionDetector = useCallback(

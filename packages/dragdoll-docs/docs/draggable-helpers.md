@@ -59,14 +59,21 @@ const draggable = new Draggable([pointerSensor], {
 ### Syntax
 
 ```ts
-function createDefaultStartPredicate<
-  S extends Sensor | PointerSensor = Sensor | PointerSensor,
->(options?: {
+function createDefaultStartPredicate(options?: {
+  touchStartDelay?: number;
+  distanceThreshold?: number;
+}): <S extends Sensor>(
+  data: Parameters<Draggable<S>['settings']['startPredicate']>[0],
+) => boolean | undefined;
+
+function createDefaultStartPredicate<S extends Sensor>(options?: {
   touchStartDelay?: number;
   distanceThreshold?:
     number | ((data: Parameters<Draggable<S>['settings']['startPredicate']>[0]) => number);
 }): Draggable<S>['settings']['startPredicate'];
 ```
+
+With a numeric threshold or no options, one predicate works across different sensor types. If your threshold callback reads pointer-specific fields, pass `createDefaultStartPredicate<PointerSensor>(...)` or create the predicate inline in a pointer draggable's settings.
 
 ### Parameters
 

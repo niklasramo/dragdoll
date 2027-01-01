@@ -63,20 +63,12 @@ type SensorsOf<E extends readonly unknown[]> =
         : Sensor
     : Sensor;
 
-// `S` is derived from `E` (the sensors array) via `SensorsOf<E>`.
-// Splitting inference into two generics — first capture the sensors
-// tuple as `E`, then compute `S` — sidesteps TS's reluctance to
-// widen across multiple `Accessor<...>` candidates in a single
-// inference position. Callers get a draggable typed against the
-// actual sensors they passed without an explicit `<S>` annotation,
-// for both single and mixed sensor arrays.
-export function useDraggable<
-  E extends readonly (Accessor<Sensor | null> | null)[],
-  S extends Sensor = SensorsOf<E>,
->(
+// The sensor array alone determines the type. Settings must match it.
+export function useDraggable<E extends readonly (Accessor<Sensor | null> | null)[]>(
   sensors: E,
-  settings?: MaybeAccessor<UseDraggableSettings<S> | undefined>,
-): Accessor<Draggable<S> | null> {
+  settings?: MaybeAccessor<UseDraggableSettings<SensorsOf<E>> | undefined>,
+): Accessor<Draggable<SensorsOf<E>> | null> {
+  type S = SensorsOf<E>;
   if (isServer) return () => null;
 
   const getResolvedSensors = createMemo(() => {

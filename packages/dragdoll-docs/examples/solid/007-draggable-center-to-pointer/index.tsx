@@ -3,7 +3,6 @@ import { PointerSensor } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-solid';
@@ -14,7 +13,7 @@ function App() {
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
-  const draggableSettings: UseDraggableSettings = {
+  const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
     // Center the card on pickup by replacing the default start offset.
     positionModifiers: [
@@ -30,9 +29,7 @@ function App() {
         return change;
       },
     ],
-  };
-
-  const draggable = useDraggable([pointerSensor, keyboardSensor], draggableSettings);
+  });
   const drag = useDraggableDrag(draggable);
 
   const setRefs = (node: HTMLDivElement) => {

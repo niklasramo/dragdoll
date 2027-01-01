@@ -1,7 +1,7 @@
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AutoScrollItemTarget,
+  type AutoScrollItemTarget,
   autoScrollPlugin,
   createDefaultStartPredicate,
   DndObserver,

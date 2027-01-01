@@ -7,7 +7,7 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { RefObject, StrictMode, useCallback, useMemo, useRef } from 'react';
+import { type RefObject, StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
 let zIndex = 0;
@@ -17,7 +17,7 @@ function DraggableCard({
 }: {
   scrollContainerRef: RefObject<HTMLElement | null>;
 }) {
-  const cardElementRef = useRef<HTMLDivElement>(null);
+  const cardElementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 

@@ -1,7 +1,7 @@
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AnyDraggable,
+  type AnyDraggable,
   createDefaultStartPredicate,
   DndObserver,
   Droppable,
@@ -19,8 +19,8 @@ import {
 } from 'dragdoll-react';
 import {
   memo,
-  ReactNode,
-  RefObject,
+  type ReactNode,
+  type RefObject,
   StrictMode,
   useCallback,
   useMemo,
@@ -98,9 +98,9 @@ const DraggableCardMemo = memo(function DraggableCard({
   scrollContainerRefs: RefObject<HTMLElement[]>;
   onDragStart: (draggableId: string) => void;
   isHidden: boolean;
-  elementMapRef: RefObject<Map<string, HTMLElement>>;
+  elementMapRef: { current: Map<string, HTMLElement> };
 }) {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
@@ -203,7 +203,7 @@ const ScrollListMemo = memo(function ScrollList({
   hiddenIds: Set<string>;
   onDragStart: (draggableId: string) => void;
   scrollContainerRefs: RefObject<HTMLElement[]>;
-  elementMapRef: RefObject<Map<string, HTMLElement>>;
+  elementMapRef: { current: Map<string, HTMLElement> };
 }) {
   const setScrollListRef = useCallback(
     (node: HTMLDivElement | null) => {

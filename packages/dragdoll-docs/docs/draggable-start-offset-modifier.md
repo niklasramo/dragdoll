@@ -39,9 +39,12 @@ const draggable = new Draggable([pointerSensor], {
 ## Syntax
 
 ```ts
-declare const startOffsetModifier: DraggableModifier<Sensor>;
+declare const startOffsetModifier: <S extends Sensor>(
+  change: Point,
+  data: DraggableModifierData<S>,
+) => Point;
 ```
 
 ## Returns
 
-A [modifier](/draggable#draggablemodifier) function that can be provided to the [`positionModifiers`](/draggable#positionmodifiers) option of the [`Draggable`](/draggable) constructor. Typed against the base [`Sensor`](/sensor) (it only reads optional `startX`/`startY`), so it composes with any sensor type without a cast.
+A [modifier](/draggable#draggablemodifier) function that can be provided to the [`positionModifiers`](/draggable#positionmodifiers) option of the [`Draggable`](/draggable) constructor. It preserves the concrete sensor type when combined with other modifiers.

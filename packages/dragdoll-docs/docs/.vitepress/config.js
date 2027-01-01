@@ -69,7 +69,7 @@ export default {
     },
     outline: [2, 3],
     editLink: {
-      pattern: 'https://github.com/niklasramo/dragdoll/edit/main/packages/dragdoll-docs/:path',
+      pattern: 'https://github.com/niklasramo/dragdoll/edit/main/packages/dragdoll-docs/docs/:path',
       text: 'Edit this page on GitHub',
     },
     socialLinks: [

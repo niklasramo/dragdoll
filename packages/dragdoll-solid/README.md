@@ -2,7 +2,7 @@
   <a id="dragdoll" href="#dragdoll" aria-hidden="true"><img src="https://niklasramo.github.io/dragdoll/dragdoll-logo.svg" alt="DragDoll Solid" height="100" /></a>
 </h1>
 
-A thin and performant SolidJS 1 (`^1.9.0`) wrapper for the [DragDoll](https://github.com/niklasramo/dragdoll) drag-and-drop system.
+A thin and performant SolidJS 1 (`^1.9.4`) wrapper for the [DragDoll](https://github.com/niklasramo/dragdoll) drag-and-drop system.
 
 ## Docs
 

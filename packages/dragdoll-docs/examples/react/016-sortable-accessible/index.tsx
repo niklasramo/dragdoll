@@ -11,11 +11,11 @@
 // drag. DOM order only changes on drop.
 
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
   createDefaultStartPredicate,
   DndObserver,
-  DraggableModifier,
+  type DraggableModifier,
   Droppable,
   PointerSensor,
   startOffsetModifier,
@@ -228,10 +228,10 @@ function SortablePreview({
   sourceElement: HTMLElement | SVGSVGElement;
   exiting: boolean;
   done: () => void;
-  dragRef: React.RefObject<PointerDragState | null>;
-  dropRef: React.RefObject<() => void>;
+  dragRef: { current: PointerDragState | null };
+  dropRef: { current: () => void };
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     if (!exiting || !ref.current) return;
@@ -301,16 +301,16 @@ const SortableItem = memo(function SortableItem({
   isDragging: boolean;
   isA11y: boolean;
   moveItem: (item: ItemData, step: number) => void;
-  dragRef: React.RefObject<PointerDragState | null>;
+  dragRef: { current: PointerDragState | null };
   a11yRef: React.RefObject<A11yDragState | null>;
   listRef: React.RefObject<HTMLUListElement | null>;
-  elMapRef: React.RefObject<Map<string, HTMLLIElement>>;
-  itemsRef: React.RefObject<ItemData[]>;
-  shared: React.RefObject<Shared>;
+  elMapRef: { current: Map<string, HTMLLIElement> };
+  itemsRef: { current: ItemData[] };
+  shared: { current: Shared };
   obsRef: React.RefObject<DndObserver<AdvancedCollisionData> | null>;
-  dropRef: React.RefObject<() => void>;
+  dropRef: { current: () => void };
 }) {
-  const liRef = useRef<HTMLLIElement>(null);
+  const liRef = useRef<HTMLLIElement | null>(null);
   const domIdxRef = useRef(item.domIndex);
   domIdxRef.current = item.domIndex;
 
@@ -516,8 +516,8 @@ function App() {
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
-  const listRef = useRef<HTMLUListElement>(null);
-  const liveRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const liveRef = useRef<HTMLDivElement | null>(null);
   const elMapRef = useRef(new Map<string, HTMLLIElement>());
 
   const shared = useRef<Shared>({

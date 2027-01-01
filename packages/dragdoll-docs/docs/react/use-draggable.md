@@ -44,7 +44,7 @@ function DraggableBox() {
 
 ```ts
 function useDraggable<S extends Sensor = Sensor>(
-  sensors: (S | null)[],
+  sensors: readonly (S | null)[],
   settings?: UseDraggableSettings<S>,
 ): Draggable<S> | null;
 ```
@@ -345,7 +345,7 @@ Check the [`onDestroy`](/draggable#ondestroy) core docs for more info.
 type returnValue = Draggable<S> | null;
 ```
 
-Returns the [`Draggable`](/draggable) instance or `null` if there are no sensors ready yet.
+Returns `null` on the first render, then the [`Draggable`](/draggable) instance after mount, even when the sensor list is empty.
 
 ## Types
 

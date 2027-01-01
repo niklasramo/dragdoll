@@ -13,11 +13,11 @@
 // drag. DOM order only changes on drop.
 
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
   createDefaultStartPredicate,
   DndObserver,
-  DraggableModifier,
+  type DraggableModifier,
   Droppable,
   PointerSensor,
   startOffsetModifier,

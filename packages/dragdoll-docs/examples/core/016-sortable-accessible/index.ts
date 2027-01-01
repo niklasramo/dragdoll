@@ -11,7 +11,7 @@
 // only changes on drop.
 
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
   autoScrollPlugin,
   createDefaultStartPredicate,

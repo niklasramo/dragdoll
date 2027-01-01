@@ -552,7 +552,6 @@ import { startOffsetModifier } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-solid';
@@ -565,7 +564,7 @@ function DraggableCard(props: { axis: 'x' | 'y'; nextZIndex: () => number }) {
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
-  const draggableSettings: UseDraggableSettings = {
+  const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
     positionModifiers: [
       startOffsetModifier,
@@ -578,9 +577,7 @@ function DraggableCard(props: { axis: 'x' | 'y'; nextZIndex: () => number }) {
     onStart: () => {
       setZIndex(props.nextZIndex());
     },
-  };
-
-  const draggable = useDraggable([pointerSensor, keyboardSensor], draggableSettings);
+  });
   const drag = useDraggableDrag(draggable);
 
   const setRefs = (node: HTMLDivElement) => {
@@ -1379,7 +1376,6 @@ import { PointerSensor } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-solid';
@@ -1390,7 +1386,7 @@ function App() {
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
-  const draggableSettings: UseDraggableSettings = {
+  const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
     // Center the card on pickup by replacing the default start offset.
     positionModifiers: [
@@ -1406,9 +1402,7 @@ function App() {
         return change;
       },
     ],
-  };
-
-  const draggable = useDraggable([pointerSensor, keyboardSensor], draggableSettings);
+  });
   const drag = useDraggableDrag(draggable);
 
   const setRefs = (node: HTMLDivElement) => {
@@ -3332,9 +3326,9 @@ Move a card between empty slots in the two scrollable lists. Only the visible pa
 ```tsx [index.tsx]
 /** @jsxImportSource solid-js */
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AnyDraggable,
+  type AnyDraggable,
   createDefaultStartPredicate,
   DndObserver,
   Droppable,
@@ -3350,7 +3344,7 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-solid';
-import { createSignal, Index, JSX, Show } from 'solid-js';
+import { createSignal, Index, type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 // Preserve the default touch delay so the lists still scroll.
@@ -3918,11 +3912,11 @@ Reorder one item at a time by dragging a link, tapping its up and down buttons, 
 // drag. DOM order only changes on drop.
 
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
   createDefaultStartPredicate,
   DndObserver,
-  DraggableModifier,
+  type DraggableModifier,
   Droppable,
   PointerSensor,
   startOffsetModifier,
@@ -4930,12 +4924,12 @@ Drag cards within a column or into another column, including the empty one. The 
 ```tsx [index.tsx]
 /** @jsxImportSource solid-js */
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AutoScrollItemTarget,
+  type AutoScrollItemTarget,
   createDefaultStartPredicate,
   DndObserver,
-  DraggableOptions,
+  type DraggableOptions,
   Droppable,
   PointerSensor,
   SensorEventType,

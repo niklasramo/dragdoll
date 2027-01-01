@@ -1,11 +1,11 @@
 /** @jsxImportSource solid-js */
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AutoScrollItemTarget,
+  type AutoScrollItemTarget,
   createDefaultStartPredicate,
   DndObserver,
-  DraggableOptions,
+  type DraggableOptions,
   Droppable,
   PointerSensor,
   SensorEventType,

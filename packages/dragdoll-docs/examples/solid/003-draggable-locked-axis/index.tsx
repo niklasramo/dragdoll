@@ -3,7 +3,6 @@ import { startOffsetModifier } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-solid';
@@ -16,7 +15,7 @@ function DraggableCard(props: { axis: 'x' | 'y'; nextZIndex: () => number }) {
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
-  const draggableSettings: UseDraggableSettings = {
+  const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
     positionModifiers: [
       startOffsetModifier,
@@ -29,9 +28,7 @@ function DraggableCard(props: { axis: 'x' | 'y'; nextZIndex: () => number }) {
     onStart: () => {
       setZIndex(props.nextZIndex());
     },
-  };
-
-  const draggable = useDraggable([pointerSensor, keyboardSensor], draggableSettings);
+  });
   const drag = useDraggableDrag(draggable);
 
   const setRefs = (node: HTMLDivElement) => {

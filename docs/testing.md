@@ -7,6 +7,8 @@
 - Run `npm run test:local`, `npm run test:react:local` and `npm run test:solid:local` for local coverage in headless Chrome and Firefox. Only use BrowserStack when explicitly requested.
 - Run `npm run lint` to type-check the source, examples, browser tests and runner configurations, then check formatting and ESLint.
 
+The `src/public-types.ts` files in the three test workspaces are compile-only tests. Run `npm run ts:check` after building to verify sensor inference, modifier composition and invalid settings against the package declarations.
+
 ## Test Infrastructure
 
 All three suites use **Vitest browser mode** with `@vitest/browser-webdriverio`. The provider switches frames with `switchFrame`, so the test configurations select WebDriver Classic. WebdriverIO 10 removed that method from BiDi sessions. Failure screenshots are written under `.vitest/attachments/` in the test workspace.

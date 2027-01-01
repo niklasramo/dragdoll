@@ -1,8 +1,8 @@
 /** @jsxImportSource solid-js */
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AnyDraggable,
+  type AnyDraggable,
   createDefaultStartPredicate,
   DndObserver,
   Droppable,
@@ -18,7 +18,7 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-solid';
-import { createSignal, Index, JSX, Show } from 'solid-js';
+import { createSignal, Index, type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 // Preserve the default touch delay so the lists still scroll.

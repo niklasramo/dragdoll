@@ -7,7 +7,7 @@
 
 DragDoll computes rectangle distances and resolves offset containers internally. These helpers follow the rendered tree across shadow boundaries.
 
-The React and Solid integrations here target DragDoll 2. React requires React and React DOM 18 or later. Solid uses `solid-js@^1.9.0` and the Solid 1 web runtime. Keep that range until a Solid 2 port is tested.
+The React and Solid integrations here target DragDoll 2. React requires React and React DOM 18 or later. Solid uses `solid-js@^1.9.4` and the Solid 1 web runtime. Keep that range until a Solid 2 port is tested.
 
 ## Tooling Notes
 

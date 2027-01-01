@@ -4,11 +4,11 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-function DraggableCard({ zIndexRef }: { zIndexRef: RefObject<number> }) {
-  const elementRef = useRef<HTMLDivElement>(null);
+function DraggableCard({ zIndexRef }: { zIndexRef: { current: number } }) {
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [zIndex, setZIndex] = useState(1);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();

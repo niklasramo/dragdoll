@@ -47,16 +47,13 @@ render(() => <Card />, document.getElementById('root')!);
 ## Signature
 
 ```ts
-function useDraggable<
-  E extends readonly (Accessor<Sensor | null> | null)[],
-  S extends Sensor = SensorsOf<E>,
->(
+function useDraggable<E extends readonly (Accessor<Sensor | null> | null)[]>(
   sensors: E,
-  settings?: MaybeAccessor<UseDraggableSettings<S> | undefined>,
-): Accessor<Draggable<S> | null>;
+  settings?: MaybeAccessor<UseDraggableSettings<SensorsOf<E>> | undefined>,
+): Accessor<Draggable<SensorsOf<E>> | null>;
 ```
 
-`S` is inferred from the sensors array, so you typically don't need to pass it explicitly:
+The hook derives the sensor type `S` from the array using `SensorsOf<E>`. The settings must match that type.
 
 - A single sensor type (e.g. `[pointerSensor]`) narrows `S` to that concrete class.
 - Mixed sensor arrays (e.g. `[pointerSensor, keyboardSensor]`) widen `S` to a union of the passed sensor classes.

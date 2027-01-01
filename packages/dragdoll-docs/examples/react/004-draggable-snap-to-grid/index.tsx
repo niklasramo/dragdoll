@@ -12,7 +12,7 @@ const GRID_WIDTH = 40;
 const GRID_HEIGHT = 40;
 
 function App() {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardSensor({
     moveDistance: { x: GRID_WIDTH, y: GRID_HEIGHT },

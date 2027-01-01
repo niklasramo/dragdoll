@@ -37,7 +37,7 @@ export interface UseDraggableSettings<S extends Sensor = Sensor>
 }
 
 export function useDraggable<S extends Sensor = Sensor>(
-  sensors: (S | null)[],
+  sensors: readonly (S | null)[],
   settings?: UseDraggableSettings<S>,
 ) {
   // Parse sensors. The sensors might be null when they are waiting to be

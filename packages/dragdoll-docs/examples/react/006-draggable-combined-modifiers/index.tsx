@@ -2,7 +2,7 @@ import { createContainmentModifier, startOffsetModifier } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
+  type UseDraggableSettings,
   useKeyboardSensor,
   usePointerSensor,
 } from 'dragdoll-react';
@@ -12,7 +12,7 @@ import { createRoot } from 'react-dom/client';
 const GRID = 40;
 
 function App() {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardSensor({
     moveDistance: { x: GRID, y: GRID },

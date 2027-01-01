@@ -18,11 +18,11 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-function DraggableCard({ zIndexRef }: { zIndexRef: RefObject<number> }) {
-  const elementRef = useRef<HTMLDivElement>(null);
+function DraggableCard({ zIndexRef }: { zIndexRef: { current: number } }) {
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [zIndex, setZIndex] = useState(1);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
@@ -258,7 +258,7 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const CARD_TRANSFORMS = ['content', 'fill', 'stroke', 'view'] as const;
@@ -268,9 +268,9 @@ function DraggableCard({
   zIndexRef,
 }: {
   transform: (typeof CARD_TRANSFORMS)[number];
-  zIndexRef: RefObject<number>;
+  zIndexRef: { current: number };
 }) {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [zIndex, setZIndex] = useState(0);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor({
@@ -603,15 +603,15 @@ import { startOffsetModifier } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
+  type UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-function DraggableCard({ axis, zIndexRef }: { axis: 'x' | 'y'; zIndexRef: RefObject<number> }) {
-  const elementRef = useRef<HTMLDivElement>(null);
+function DraggableCard({ axis, zIndexRef }: { axis: 'x' | 'y'; zIndexRef: { current: number } }) {
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [zIndex, setZIndex] = useState(1);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
@@ -876,7 +876,7 @@ const GRID_WIDTH = 40;
 const GRID_HEIGHT = 40;
 
 function App() {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardSensor({
     moveDistance: { x: GRID_WIDTH, y: GRID_HEIGHT },
@@ -1094,7 +1094,7 @@ import { StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
 function App() {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
@@ -1316,7 +1316,7 @@ import { createContainmentModifier, startOffsetModifier } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
+  type UseDraggableSettings,
   useKeyboardSensor,
   usePointerSensor,
 } from 'dragdoll-react';
@@ -1326,7 +1326,7 @@ import { createRoot } from 'react-dom/client';
 const GRID = 40;
 
 function App() {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardSensor({
     moveDistance: { x: GRID, y: GRID },
@@ -1543,7 +1543,7 @@ import { PointerSensor } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
+  type UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
@@ -1551,7 +1551,7 @@ import { StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
 function App() {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
@@ -1785,7 +1785,7 @@ import { StrictMode, useCallback, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
 function App() {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
@@ -2513,7 +2513,7 @@ import { createDefaultStartPredicate } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
+  type UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
@@ -2521,7 +2521,7 @@ import { StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
 function App() {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
@@ -2739,7 +2739,7 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { RefObject, StrictMode, useCallback, useMemo, useRef } from 'react';
+import { type RefObject, StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
 let zIndex = 0;
@@ -2749,7 +2749,7 @@ function DraggableCard({
 }: {
   scrollContainerRef: RefObject<HTMLElement | null>;
 }) {
-  const cardElementRef = useRef<HTMLDivElement>(null);
+  const cardElementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
@@ -3363,15 +3363,15 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { memo, RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const DraggableCardMemo = memo(function DraggableCard({
   zIndexRef,
 }: {
-  zIndexRef: RefObject<number>;
+  zIndexRef: { current: number };
 }) {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [zIndex, setZIndex] = useState(1);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
@@ -3715,9 +3715,9 @@ Move a card between empty slots in the two scrollable lists. Only the visible pa
 
 ```tsx [index.tsx]
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AnyDraggable,
+  type AnyDraggable,
   createDefaultStartPredicate,
   DndObserver,
   Droppable,
@@ -3735,8 +3735,8 @@ import {
 } from 'dragdoll-react';
 import {
   memo,
-  ReactNode,
-  RefObject,
+  type ReactNode,
+  type RefObject,
   StrictMode,
   useCallback,
   useMemo,
@@ -3814,9 +3814,9 @@ const DraggableCardMemo = memo(function DraggableCard({
   scrollContainerRefs: RefObject<HTMLElement[]>;
   onDragStart: (draggableId: string) => void;
   isHidden: boolean;
-  elementMapRef: RefObject<Map<string, HTMLElement>>;
+  elementMapRef: { current: Map<string, HTMLElement> };
 }) {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
@@ -3919,7 +3919,7 @@ const ScrollListMemo = memo(function ScrollList({
   hiddenIds: Set<string>;
   onDragStart: (draggableId: string) => void;
   scrollContainerRefs: RefObject<HTMLElement[]>;
-  elementMapRef: RefObject<Map<string, HTMLElement>>;
+  elementMapRef: { current: Map<string, HTMLElement> };
 }) {
   const setScrollListRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -4362,11 +4362,11 @@ Reorder one item at a time by dragging a link, tapping its up and down buttons, 
 // drag. DOM order only changes on drop.
 
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
   createDefaultStartPredicate,
   DndObserver,
-  DraggableModifier,
+  type DraggableModifier,
   Droppable,
   PointerSensor,
   startOffsetModifier,
@@ -4579,10 +4579,10 @@ function SortablePreview({
   sourceElement: HTMLElement | SVGSVGElement;
   exiting: boolean;
   done: () => void;
-  dragRef: React.RefObject<PointerDragState | null>;
-  dropRef: React.RefObject<() => void>;
+  dragRef: { current: PointerDragState | null };
+  dropRef: { current: () => void };
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     if (!exiting || !ref.current) return;
@@ -4652,16 +4652,16 @@ const SortableItem = memo(function SortableItem({
   isDragging: boolean;
   isA11y: boolean;
   moveItem: (item: ItemData, step: number) => void;
-  dragRef: React.RefObject<PointerDragState | null>;
+  dragRef: { current: PointerDragState | null };
   a11yRef: React.RefObject<A11yDragState | null>;
   listRef: React.RefObject<HTMLUListElement | null>;
-  elMapRef: React.RefObject<Map<string, HTMLLIElement>>;
-  itemsRef: React.RefObject<ItemData[]>;
-  shared: React.RefObject<Shared>;
+  elMapRef: { current: Map<string, HTMLLIElement> };
+  itemsRef: { current: ItemData[] };
+  shared: { current: Shared };
   obsRef: React.RefObject<DndObserver<AdvancedCollisionData> | null>;
-  dropRef: React.RefObject<() => void>;
+  dropRef: { current: () => void };
 }) {
-  const liRef = useRef<HTMLLIElement>(null);
+  const liRef = useRef<HTMLLIElement | null>(null);
   const domIdxRef = useRef(item.domIndex);
   domIdxRef.current = item.domIndex;
 
@@ -4867,8 +4867,8 @@ function App() {
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
-  const listRef = useRef<HTMLUListElement>(null);
-  const liveRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const liveRef = useRef<HTMLDivElement | null>(null);
   const elMapRef = useRef(new Map<string, HTMLLIElement>());
 
   const shared = useRef<Shared>({
@@ -5516,12 +5516,12 @@ Drag cards within a column or into another column, including the empty one. The 
 
 ```tsx [index.tsx]
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AutoScrollItemTarget,
+  type AutoScrollItemTarget,
   createDefaultStartPredicate,
   DndObserver,
-  DraggableOptions,
+  type DraggableOptions,
   Droppable,
   PointerSensor,
 } from 'dragdoll';
@@ -6628,7 +6628,7 @@ class VirtualKanbanController {
 }
 
 function KanbanBoard() {
-  const boardRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<VirtualKanbanController | null>(null);
 
   const collisionDetector = useCallback(

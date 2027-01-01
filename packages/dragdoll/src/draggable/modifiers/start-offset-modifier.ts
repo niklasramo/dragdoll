@@ -1,5 +1,6 @@
 import type { Sensor, SensorEvents } from '../../sensors/sensor.js';
-import type { DraggableModifier } from '../draggable.js';
+import type { Point } from '../../types.js';
+import type { DraggableModifierData } from '../draggable.js';
 
 export interface StartOffsetSensorEvents extends SensorEvents {
   start: SensorEvents['start'] & { startX?: number; startY?: number };
@@ -13,11 +14,11 @@ export interface StartOffsetSensor extends Sensor<StartOffsetSensorEvents> {
   } | null;
 }
 
-// Typed against the base `Sensor` (it only reads optional `startX`/`startY`), so
-// it satisfies `DraggableModifier<S>` for any sensor and can be used as a default
-// position modifier or composed cast-free. The optional fields are read
-// defensively since the base sensor event/drag types don't declare them.
-export const startOffsetModifier: DraggableModifier<Sensor> = (change, { phase, drag }) => {
+// Keep the concrete sensor type when composing modifiers.
+export const startOffsetModifier = <S extends Sensor>(
+  change: Point,
+  { phase, drag }: DraggableModifierData<S>,
+): Point => {
   if (phase === 'start') {
     const sensorDrag = (drag.sensor as StartOffsetSensor).drag;
     const startEvent = drag.startEvent as StartOffsetSensorEvents['start'];

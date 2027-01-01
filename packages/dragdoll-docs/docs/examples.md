@@ -3151,9 +3151,9 @@ Move a card between empty slots in the two scrollable lists. Only the visible pa
 
 ```ts [index.ts]
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AnyDraggable,
+  type AnyDraggable,
   autoScrollPlugin,
   createDefaultStartPredicate,
   DndObserver,
@@ -3633,7 +3633,7 @@ Reorder one item at a time by dragging a link, tapping its up and down buttons, 
 // only changes on drop.
 
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
   autoScrollPlugin,
   createDefaultStartPredicate,
@@ -4499,9 +4499,9 @@ Drag cards within a column or into another column, including the empty one. The 
 
 ```ts [index.ts]
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AutoScrollItemTarget,
+  type AutoScrollItemTarget,
   autoScrollPlugin,
   createDefaultStartPredicate,
   DndObserver,

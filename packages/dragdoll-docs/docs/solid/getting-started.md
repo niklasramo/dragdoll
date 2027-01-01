@@ -13,14 +13,14 @@ npm install dragdoll-solid@2
 With peer dependencies:
 
 ```bash
-npm install dragdoll-solid@2 dragdoll@2 eventti@^4.0.4 tikki@^3.0.2 solid-js@^1.9.0
+npm install dragdoll-solid@2 dragdoll@2 eventti@^4.0.4 tikki@^3.0.2 solid-js@^1.9.4
 ```
 
 ## Peer Dependencies
 
 - [`dragdoll`](https://github.com/niklasramo/dragdoll) (^2.0.0)
   - Core library for drag and drop functionality. See the [core peer dependencies](/getting-started#peer-dependencies) for compatible `eventti` and `tikki` versions.
-- [`solid-js`](https://github.com/solidjs/solid) (^1.9.0). This integration uses Solid 1. Use a JSX compiler compatible with your Solid version. Solid 2 is currently unsupported.
+- [`solid-js`](https://github.com/solidjs/solid) (^1.9.4). This integration uses Solid 1. Use a JSX compiler compatible with your Solid version. Solid 2 is currently unsupported.
 
 ## TypeScript / JSX Configuration
 

@@ -70,14 +70,25 @@ interface DefaultPredicateData {
   target?: Element | null;
 }
 
-export function createDefaultStartPredicate<
-  S extends Sensor | PointerSensor = Sensor | PointerSensor,
->(
-  options: {
-    touchStartDelay?: number;
-    distanceThreshold?:
-      number | ((data: Parameters<Draggable<S>['settings']['startPredicate']>[0]) => number);
-  } = {},
+type StartPredicateData<S extends Sensor> = Parameters<
+  Draggable<S>['settings']['startPredicate']
+>[0];
+
+interface StartPredicateOptions<S extends Sensor> {
+  touchStartDelay?: number;
+  distanceThreshold?: number | ((data: StartPredicateData<S>) => number);
+}
+
+// Without a threshold callback, any draggable can share this predicate.
+export function createDefaultStartPredicate(options?: {
+  touchStartDelay?: number;
+  distanceThreshold?: number;
+}): <S extends Sensor>(data: StartPredicateData<S>) => boolean | undefined;
+export function createDefaultStartPredicate<S extends Sensor>(
+  options?: StartPredicateOptions<S>,
+): Draggable<S>['settings']['startPredicate'];
+export function createDefaultStartPredicate<S extends Sensor>(
+  options: StartPredicateOptions<S> = {},
 ) {
   const { touchStartDelay = 250, distanceThreshold } = options;
 
