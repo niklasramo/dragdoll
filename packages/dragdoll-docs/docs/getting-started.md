@@ -14,14 +14,14 @@ npm install dragdoll@2
 With peer dependencies:
 
 ```bash
-npm install dragdoll@2 eventti@^4.1.0 tikki@^3.0.2
+npm install dragdoll@2 eventti@^4.1.0 tikki@^4.0.0
 ```
 
 ## Peer Dependencies
 
 - [`eventti`](https://github.com/niklasramo/eventti) (^4.1.0)
   - Used for emitting all the events.
-- [`tikki`](https://github.com/niklasramo/tikki) (^3.0.2)
+- [`tikki`](https://github.com/niklasramo/tikki) (^4.0.0)
   - Used for batching DOM operations when necessary (reads and writes).
 
 ## CDN Setup
@@ -33,7 +33,7 @@ It's possible to use `dragdoll` via CDN by adding an `importmap` to your HTML fi
   {
     "imports": {
       "eventti": "https://cdn.jsdelivr.net/npm/eventti@4.1.0/dist/index.js",
-      "tikki": "https://cdn.jsdelivr.net/npm/tikki@3.0.2/dist/index.js",
+      "tikki": "https://cdn.jsdelivr.net/npm/tikki@4.0.0/dist/index.js",
       "dragdoll": "https://cdn.jsdelivr.net/npm/dragdoll@2.0.0/dist/index.js"
     }
   }
@@ -48,6 +48,7 @@ It's possible to use `dragdoll` via CDN by adding an `importmap` to your HTML fi
 
 - Replace `createTouchDelayPredicate` with [`createDefaultStartPredicate`](/draggable-helpers#createdefaultstartpredicate). The default waits 250 ms on touch and requires 5 px of mouse or pen movement on click controls. Text entry and other controls activated on press keep their native behavior.
 - [`startOffsetModifier`](/draggable-start-offset-modifier) is included by default. If you supply your own modifier list, put it first to preserve movement before the drag starts.
+- Update the core's [peer dependencies](#peer-dependencies) to Eventti 4.1.0 or later in 4.x and [Tikki 4](https://github.com/niklasramo/tikki/releases/tag/4.0.0).
 - The core no longer requires `mezr`. Update your import map and remove the dependency if nothing else uses it.
 - When using an integration, install a release whose core peer range includes v2.
 
@@ -93,17 +94,19 @@ keyboardSensor.destroy();
 
 ## Shared ticker
 
-DragDoll schedules measurements in `tickerPhases.read` and DOM updates in `tickerPhases.write` on a shared `tikki` ticker. Use `ticker.once` to schedule related work in the same frame phases.
+DragDoll schedules measurements in `tickerPhases.read` and DOM updates in `tickerPhases.write` on a shared `tikki` ticker. Register both callbacks before the tick starts to run them in the same frame. Tikki 4 defers callbacks added during a tick until the next tick.
 
 ```ts
 import { ticker, tickerPhases } from 'dragdoll';
 
 const card = document.querySelector<HTMLElement>('.card')!;
+let width: number;
+
 ticker.once(tickerPhases.read, () => {
-  const width = card.getBoundingClientRect().width;
-  ticker.once(tickerPhases.write, () => {
-    card.style.setProperty('--measured-width', `${width}px`);
-  });
+  width = card.getBoundingClientRect().width;
+});
+ticker.once(tickerPhases.write, () => {
+  card.style.setProperty('--measured-width', `${width}px`);
 });
 ```
 
@@ -113,4 +116,4 @@ To use an existing `AutoTicker`, call `setTicker(newTicker, { read, write })` wi
 
 DragDoll invokes consumer-provided callbacks and event listeners directly. They must not throw. A thrown error propagates unchanged and may interrupt lifecycle processing, cleanup, or work queued on the shared ticker, potentially leaving affected instances unusable. Lifecycle and cleanup guarantees apply only when callbacks return successfully.
 
-Catch expected failures inside your callbacks before they reach DragDoll.
+Catch expected failures inside your callbacks before they reach DragDoll. If an error escapes a callback on the shared ticker, Tikki 4 pauses it and cancels the pending frame. Further ticks on that ticker throw.

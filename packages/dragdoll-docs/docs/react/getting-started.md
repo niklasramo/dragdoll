@@ -13,7 +13,7 @@ npm install dragdoll-react@2
 With peer dependencies:
 
 ```bash
-npm install dragdoll-react@2 dragdoll@2 eventti@^4.1.0 tikki@^3.0.2 react react-dom
+npm install dragdoll-react@2 dragdoll@2 eventti@^4.1.0 tikki@^4.0.0 react react-dom
 ```
 
 ## Peer Dependencies
