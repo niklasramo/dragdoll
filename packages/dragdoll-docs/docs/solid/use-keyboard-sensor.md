@@ -49,6 +49,8 @@ type settings = MaybeAccessor<Partial<KeyboardSensorSettings<E>> | undefined>;
 
 Configuration settings for the keyboard sensor. See core [KeyboardSensor settings](/keyboard-sensor#settings) for all available settings. You can pass a plain object or an accessor function that returns one.
 
+Changing settings updates the current sensor. Omitting an option or returning `undefined` for it restores the sensor default.
+
 Since Solid components run their setup code only once, there is no need to memoize settings. If you need reactive settings, pass an accessor function (e.g. `() => ({ ...mySignalSettings() })`).
 
 To listen for sensor events (`start`, `move`, `cancel`, `end`, `destroy`), use the [`useSensorCallback`](/solid/use-sensor-callback) hook:
@@ -74,7 +76,7 @@ useSensorCallback(keyboardSensor, 'destroy', () => {
 ```
 
 > [!IMPORTANT]
-> Callbacks do not need special handling. The hook stores a reference to the latest callback internally.
+> Callbacks do not need memoization. The hook stores a reference to the latest callback internally.
 
 - Optional.
 - Default: `{}`.
@@ -85,7 +87,7 @@ useSensorCallback(keyboardSensor, 'destroy', () => {
 type element = MaybeAccessor<Element | null>;
 ```
 
-The element to attach the sensor to. If you want to attach the sensor to an element that is not managed by Solid, you can provide the element (or an accessor returning it) as the second parameter to the hook. In other cases it's recommended to always use the ref callback which is returned from the hook as the second value in the array.
+Use the returned ref for a Solid element, or pass a target or target accessor as the second argument. Supplying this argument disables the ref callback. A `null` target leaves the sensor detached and destroys any existing instance.
 
 - Optional.
 - Default: `undefined`.
@@ -109,7 +111,7 @@ Returns a read-only array with two elements:
 - The sensor instance is automatically destroyed when the component unmounts (via `onCleanup`).
 - Settings can be updated dynamically via an accessor and will be applied to the sensor.
 - If the element changes, the sensor is recreated with the new element.
-- The sensor will be `null` initially until an element is attached.
+- The accessor returns `null` until the sensor is created. For nodes cloned from an inert template, the hook waits until mount to attach listeners.
 - Make sure the element is focusable (e.g. with `tabIndex={0}`).
 
 ## Types
@@ -117,10 +119,10 @@ Returns a read-only array with two elements:
 ### MaybeAccessor
 
 ```ts
-// Import
 import type { MaybeAccessor } from 'dragdoll-solid';
+```
 
-// Type
+```ts
 type MaybeAccessor<T> = T | Accessor<T>;
 ```
 

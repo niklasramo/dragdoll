@@ -6,14 +6,14 @@ import { renderHook } from 'vitest-browser-react';
 import { createTestElement } from './utils/create-test-element.js';
 
 // Helper to emit draggable events.
-function emitDraggableEvent(draggable: Draggable, type: string, ...args: any[]) {
+function emitDraggableEvent(draggable: Draggable<PointerSensor>, type: string, ...args: any[]) {
   (draggable as any)._emitter.emit(type, ...args);
 }
 
 describe('useDraggableDrag', () => {
   let testEl: HTMLElement;
   let sensor: PointerSensor;
-  let draggable: Draggable;
+  let draggable: Draggable<PointerSensor>;
 
   beforeEach(() => {
     testEl = createTestElement();
@@ -200,7 +200,7 @@ describe('useDraggableDrag', () => {
       const draggable2 = new Draggable([sensor2], { id: 'test-2' });
 
       const { result, rerender, act } = await renderHook(({ d }) => useDraggableDrag(d), {
-        initialProps: { d: draggable as Draggable | null },
+        initialProps: { d: draggable as Draggable<PointerSensor> | null },
       });
 
       const fakeDrag1 = { isEnded: false, id: 1 } as any;

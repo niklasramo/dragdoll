@@ -11,17 +11,17 @@ import { DndObserverContext, useDndObserver } from 'dragdoll-react';
 
 function App() {
   const dndObserver = useDndObserver({
-    onEnter: ({ draggable, droppable }) => {
-      console.log('Draggable entered droppable');
+    onEnter: ({ draggable, addedContacts }) => {
+      for (const target of addedContacts) console.log(draggable.id, 'entered', target.id);
     },
-    onLeave: ({ draggable, droppable }) => {
-      console.log('Draggable left droppable');
+    onLeave: ({ draggable, removedContacts }) => {
+      for (const target of removedContacts) console.log(draggable.id, 'left', target.id);
     },
   });
 
   return (
     <DndObserverContext.Provider value={dndObserver}>
-      {/* Your draggables and droppables */}
+      <main>{/* Your draggables and droppables */}</main>
     </DndObserverContext.Provider>
   );
 }
@@ -31,7 +31,7 @@ function App() {
 
 ```ts
 function useDndObserver<T extends CollisionData = CollisionData>(
-  settings?: UseDndObserverOptions<T>,
+  settings?: UseDndObserverSettings<T>,
 ): DndObserver<T> | null;
 ```
 
@@ -45,13 +45,12 @@ type settings = UseDndObserverSettings<T>;
 
 Configuration settings for the `DndObserver`.
 
-> [!WARNING]
-> You **MUST** memoize the settings object (e.g. with `useMemo`) to prevent unnecessary re-evaluations and performance issues.
+Memoizing the settings object is optional.
 
 #### collisionDetector
 
 ```ts
-type collisionDetector = CollisionDetector<T>;
+type collisionDetector = (observer: DndObserver<T>) => CollisionDetector<T>;
 ```
 
 A factory function that receives the `DndObserver` instance and returns a [`CollisionDetector`](/collision-detector). By default, if `undefined`, a default `CollisionDetector` will be created.
@@ -67,7 +66,7 @@ See the [CollisionDetector](/collision-detector) docs for subclassing examples.
 #### onStart
 
 ```ts
-type onStart = (event: DndObserverStartEvent<T>) => void;
+type onStart = DndObserverEventCallbacks<T>['start'];
 ```
 
 A callback function that is called when a draggable starts being dragged.
@@ -78,7 +77,7 @@ A callback function that is called when a draggable starts being dragged.
 #### onMove
 
 ```ts
-type onMove = (event: DndObserverMoveEvent<T>) => void;
+type onMove = DndObserverEventCallbacks<T>['move'];
 ```
 
 A callback function that is called when a draggable is moved.
@@ -89,7 +88,7 @@ A callback function that is called when a draggable is moved.
 #### onEnter
 
 ```ts
-type onEnter = (event: DndObserverEnterEvent<T>) => void;
+type onEnter = DndObserverEventCallbacks<T>['enter'];
 ```
 
 A callback function that is called when a draggable enters a droppable.
@@ -100,7 +99,7 @@ A callback function that is called when a draggable enters a droppable.
 #### onLeave
 
 ```ts
-type onLeave = (event: DndObserverLeaveEvent<T>) => void;
+type onLeave = DndObserverEventCallbacks<T>['leave'];
 ```
 
 A callback function that is called when a draggable leaves a droppable.
@@ -111,7 +110,7 @@ A callback function that is called when a draggable leaves a droppable.
 #### onCollide
 
 ```ts
-type onCollide = (event: DndObserverCollideEvent<T>) => void;
+type onCollide = DndObserverEventCallbacks<T>['collide'];
 ```
 
 A callback function that is called when a draggable collides with a droppable.
@@ -122,7 +121,7 @@ A callback function that is called when a draggable collides with a droppable.
 #### onEnd
 
 ```ts
-type onEnd = (event: DndObserverEndEvent<T>) => void;
+type onEnd = DndObserverEventCallbacks<T>['end'];
 ```
 
 A callback function that is called when a draggable stops being dragged.
@@ -133,7 +132,7 @@ A callback function that is called when a draggable stops being dragged.
 #### onAddDraggables
 
 ```ts
-type onAddDraggables = (event: DndObserverAddDraggablesEvent<T>) => void;
+type onAddDraggables = DndObserverEventCallbacks<T>['addDraggables'];
 ```
 
 A callback function that is called when a draggable is added to the observer.
@@ -144,7 +143,7 @@ A callback function that is called when a draggable is added to the observer.
 #### onRemoveDraggables
 
 ```ts
-type onRemoveDraggables = (event: DndObserverRemoveDraggablesEvent<T>) => void;
+type onRemoveDraggables = DndObserverEventCallbacks<T>['removeDraggables'];
 ```
 
 A callback function that is called when a draggable is removed from the observer.
@@ -155,7 +154,7 @@ A callback function that is called when a draggable is removed from the observer
 #### onAddDroppables
 
 ```ts
-type onAddDroppables = (event: DndObserverAddDroppablesEvent<T>) => void;
+type onAddDroppables = DndObserverEventCallbacks<T>['addDroppables'];
 ```
 
 A callback function that is called when a droppable is added to the observer.
@@ -166,7 +165,7 @@ A callback function that is called when a droppable is added to the observer.
 #### onRemoveDroppables
 
 ```ts
-type onRemoveDroppables = (event: DndObserverRemoveDroppablesEvent<T>) => void;
+type onRemoveDroppables = DndObserverEventCallbacks<T>['removeDroppables'];
 ```
 
 A callback function that is called when a droppable is removed from the observer.
@@ -177,10 +176,10 @@ A callback function that is called when a droppable is removed from the observer
 #### onDestroy
 
 ```ts
-type onDestroy = (event: DndObserverDestroyEvent<T>) => void;
+type onDestroy = () => void;
 ```
 
-A callback function that is called when the observer is destroyed.
+Called once without arguments when the observer is destroyed, including when the component unmounts.
 
 - Optional.
 - Default is `undefined`.
@@ -198,10 +197,10 @@ Returns the [`DndObserver`](/dnd-observer) instance or `null` if not yet initial
 ### UseDndObserverSettings
 
 ```ts
-// Import
 import type { UseDndObserverSettings } from 'dragdoll-react';
+```
 
-// Interface
+```ts
 interface UseDndObserverSettings<T extends CollisionData = CollisionData> {
   collisionDetector?: DndObserverOptions<T>['collisionDetector'];
   onStart?: DndObserverEventCallbacks<T>['start'];

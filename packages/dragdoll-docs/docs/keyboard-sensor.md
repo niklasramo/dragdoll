@@ -33,11 +33,10 @@ const draggable = new Draggable([keyboardSensor], {
 ## Class
 
 ```ts
-export class KeyboardSensor<E extends KeyboardSensorEvents = KeyboardSensorEvents>
-  extends BaseSensor<E>
-  implements Sensor<E>
-{
-  constructor(element: Element | null, options: Partial<KeyboardSensorSettings<E>> = {}) {}
+declare class KeyboardSensor<
+  E extends KeyboardSensorEvents = KeyboardSensorEvents,
+> extends BaseSensor<E> {
+  constructor(element: Element | null, options?: Partial<KeyboardSensorSettings<E>>);
 }
 ```
 
@@ -99,7 +98,7 @@ type startPredicate = (
 ) => { x: number; y: number } | null | undefined;
 ```
 
-Start predicate function which should return drag start coordinates (client `x` and `y`) if drag should start and otherwise return `null` or `undefined` to indicate no action. Called on `keydown` event in `document` when drag is not active.
+Start predicate function which should return drag start coordinates (client `x` and `y`) if drag should start and otherwise return `null` or `undefined` to indicate no action. Called on `keydown` in the sensor’s document while idle. By default, Space or Enter starts a drag when the element is focused in its own document or shadow root. The initial position is the top-left corner of its bounding rectangle.
 
 ### movePredicate
 
@@ -193,13 +192,21 @@ const id = keyboardSensor.on('start', (e) => console.log('start', e));
 keyboardSensor.off('start', id);
 ```
 
+### updateElement
+
+```ts
+type updateElement = (element: Element | null) => void;
+```
+
+Changes the focus target and moves the blur listener if enabled. A target in another document also moves the document listeners. Passing `null` keeps the current document listeners but removes the focus target, so starting a new drag requires a custom [`startPredicate`](#startpredicate).
+
 ### updateSettings
 
 ```ts
 type updateSettings = (options: Partial<KeyboardSensorSettings<E>>) => void;
 ```
 
-Updates the sensor's settings. Accepts a partial [`KeyboardSensorSettings`](#keyboardsensorsettings) object as the first argument, only the options you provide will be updated. Check the [Settings](#settings) section for more information about the settings.
+Pass only the [settings](#settings) you want to change. Omitted settings keep their current values.
 
 **Example**
 
@@ -213,10 +220,14 @@ keyboardSensor.updateSettings({
 });
 ```
 
+### Inherited methods
+
+Use [`cancel()`](/base-sensor#cancel) to end the current gesture or [`destroy()`](/base-sensor#destroy) to cancel it and release the sensor’s listeners.
+
 ## Events
 
 > [!NOTE]
-> To minimize memory allocations, event data objects are pooled and mutated between events. Treat them as read-only and do not store them for later use. If you need to persist the data, extract the specific values you need or clone the object.
+> Sensors can reuse event objects and update them in place. Treat each event as read-only and copy any values you need after the callback returns.
 
 Keyboard sensor events include `startX`, `startY`, `deltaX`, and `deltaY`.
 `deltaX`/`deltaY` represent the difference between the previous and current
@@ -259,11 +270,11 @@ Here's a list of additional exports that are available in the `dragdoll/sensors/
 ### KeyboardSensorDefaultSettings
 
 ```ts
-// Import
 import { KeyboardSensorDefaultSettings } from 'dragdoll/sensors/keyboard';
+```
 
-// Constant
-const KeyboardSensorDefaultSettings: KeyboardSensorSettings<any>;
+```ts
+declare const KeyboardSensorDefaultSettings: KeyboardSensorSettings<any>;
 ```
 
 ## Types
@@ -271,10 +282,10 @@ const KeyboardSensorDefaultSettings: KeyboardSensorSettings<any>;
 ### KeyboardSensorPredicate
 
 ```ts
-// Import
 import type { KeyboardSensorPredicate } from 'dragdoll/sensors/keyboard';
+```
 
-// Type
+```ts
 type KeyboardSensorPredicate<E extends KeyboardSensorEvents = KeyboardSensorEvents> = (
   e: KeyboardEvent,
   sensor: KeyboardSensor<E>,
@@ -284,10 +295,10 @@ type KeyboardSensorPredicate<E extends KeyboardSensorEvents = KeyboardSensorEven
 ### KeyboardSensorSettings
 
 ```ts
-// Import
 import type { KeyboardSensorSettings } from 'dragdoll/sensors/keyboard';
+```
 
-// Interface
+```ts
 interface KeyboardSensorSettings<E extends KeyboardSensorEvents = KeyboardSensorEvents> {
   moveDistance: number | { x: number; y: number };
   cancelOnBlur: boolean;
@@ -302,10 +313,10 @@ interface KeyboardSensorSettings<E extends KeyboardSensorEvents = KeyboardSensor
 ### KeyboardSensorStartEvent
 
 ```ts
-// Import
 import type { KeyboardSensorStartEvent } from 'dragdoll/sensors/keyboard';
+```
 
-// Interface
+```ts
 interface KeyboardSensorStartEvent {
   type: 'start';
   startX: number;
@@ -321,10 +332,10 @@ interface KeyboardSensorStartEvent {
 ### KeyboardSensorMoveEvent
 
 ```ts
-// Import
 import type { KeyboardSensorMoveEvent } from 'dragdoll/sensors/keyboard';
+```
 
-// Interface
+```ts
 interface KeyboardSensorMoveEvent {
   type: 'move';
   startX: number;
@@ -340,10 +351,10 @@ interface KeyboardSensorMoveEvent {
 ### KeyboardSensorCancelEvent
 
 ```ts
-// Import
 import type { KeyboardSensorCancelEvent } from 'dragdoll/sensors/keyboard';
+```
 
-// Interface
+```ts
 interface KeyboardSensorCancelEvent {
   type: 'cancel';
   startX: number;
@@ -359,10 +370,10 @@ interface KeyboardSensorCancelEvent {
 ### KeyboardSensorEndEvent
 
 ```ts
-// Import
 import type { KeyboardSensorEndEvent } from 'dragdoll/sensors/keyboard';
+```
 
-// Interface
+```ts
 interface KeyboardSensorEndEvent {
   type: 'end';
   startX: number;
@@ -378,10 +389,10 @@ interface KeyboardSensorEndEvent {
 ### KeyboardSensorDestroyEvent
 
 ```ts
-// Import
 import type { KeyboardSensorDestroyEvent } from 'dragdoll/sensors/keyboard';
+```
 
-// Interface
+```ts
 interface KeyboardSensorDestroyEvent {
   type: 'destroy';
 }
@@ -390,10 +401,10 @@ interface KeyboardSensorDestroyEvent {
 ### KeyboardSensorEvents
 
 ```ts
-// Import
 import type { KeyboardSensorEvents } from 'dragdoll/sensors/keyboard';
+```
 
-// Interface
+```ts
 interface KeyboardSensorEvents {
   start: KeyboardSensorStartEvent;
   move: KeyboardSensorMoveEvent;

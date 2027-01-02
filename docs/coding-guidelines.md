@@ -12,6 +12,14 @@
 - Order functions with those that are composing other functions appearing earlier in the file.
 - If you encounter a bug in existing code, add comments starting with "TODO:" outlining the problems.
 
+## User Callback Errors
+
+- Invoke user-provided callbacks directly and let their errors propagate unchanged.
+- Never add `try`, `catch`, or `finally` to preserve library state after a user callback throws.
+- Lifecycle progression, cleanup, and shared ticker guarantees apply only when user callbacks return successfully. Behavior after a callback throws is unsupported and the affected instances may be unusable.
+- Do not add defensive guards around internal helpers. If internal code throws, treat that as a bug to fix directly.
+- Exception handling for browser APIs is allowed when it provides a compatibility fallback or handles an expected platform failure.
+
 ## Code Style
 
 - Use 2-space indentation.

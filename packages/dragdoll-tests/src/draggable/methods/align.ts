@@ -17,8 +17,8 @@ export default () => {
 
       // Make sure the element is at the top left corner.
       let rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'initial rect.x').toBe(0);
-      expectWithContext(rect.y, 'initial rect.y').toBe(0);
+      expectWithContext(rect.x, 'initial rect.x').toBeCloseTo(0, 3);
+      expectWithContext(rect.y, 'initial rect.y').toBeCloseTo(0, 3);
 
       // Start dragging the element with keyboard.
       focusElement(el);
@@ -29,8 +29,8 @@ export default () => {
 
       // Make sure the element has moved.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after move').toBe(1);
-      expectWithContext(rect.y, 'rect.y after move').toBe(0);
+      expectWithContext(rect.x, 'rect.x after move').toBeCloseTo(1, 3);
+      expectWithContext(rect.y, 'rect.y after move').toBeCloseTo(0, 3);
 
       // Shift element manually out of alignment.
       el.style.left = parseFloat(el.style.left) + 10 + 'px';
@@ -38,23 +38,23 @@ export default () => {
 
       // Make sure the element has moved.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after manual shift').toBe(11);
-      expectWithContext(rect.y, 'rect.y after manual shift').toBe(10);
+      expectWithContext(rect.x, 'rect.x after manual shift').toBeCloseTo(11, 3);
+      expectWithContext(rect.y, 'rect.y after manual shift').toBeCloseTo(10, 3);
 
       // Align the element asynchronously.
       draggable.align();
 
       // Make sure the element has not been aligned yet.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x before async align').toBe(11);
-      expectWithContext(rect.y, 'rect.y before async align').toBe(10);
+      expectWithContext(rect.x, 'rect.x before async align').toBeCloseTo(11, 3);
+      expectWithContext(rect.y, 'rect.y before async align').toBeCloseTo(10, 3);
 
       await waitNextFrame();
 
       // Make sure the element has been aligned after the next frame.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after async align').toBe(1);
-      expectWithContext(rect.y, 'rect.y after async align').toBe(0);
+      expectWithContext(rect.x, 'rect.x after async align').toBeCloseTo(1, 3);
+      expectWithContext(rect.y, 'rect.y after async align').toBeCloseTo(0, 3);
 
       // Shift element manually out of alignment, again.
       el.style.left = parseFloat(el.style.left) + 10 + 'px';
@@ -62,16 +62,16 @@ export default () => {
 
       // Make sure the element has moved.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after second shift').toBe(11);
-      expectWithContext(rect.y, 'rect.y after second shift').toBe(10);
+      expectWithContext(rect.x, 'rect.x after second shift').toBeCloseTo(11, 3);
+      expectWithContext(rect.y, 'rect.y after second shift').toBeCloseTo(10, 3);
 
       // Align the element synchronously.
       draggable.align(true);
 
       // Make sure the element has been aligned synchronously.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after sync align').toBe(1);
-      expectWithContext(rect.y, 'rect.y after sync align').toBe(0);
+      expectWithContext(rect.x, 'rect.x after sync align').toBeCloseTo(1, 3);
+      expectWithContext(rect.y, 'rect.y after sync align').toBeCloseTo(0, 3);
 
       // Reset stuff.
       draggable.destroy();

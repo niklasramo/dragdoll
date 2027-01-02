@@ -32,7 +32,6 @@ export default defineConfig({
     allowedHosts: ['localhost', 'bs-local.com'],
   },
   test: {
-    setupFiles: ['./setup.ts'],
     testTimeout: 60000,
     slowTestThreshold: Infinity,
     hookTimeout: 30000,
@@ -51,6 +50,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Chrome',
@@ -67,6 +67,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Firefox',
@@ -83,6 +84,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Chrome',
@@ -99,6 +101,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Firefox',
@@ -115,6 +118,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Safari',
@@ -131,6 +135,7 @@ export default defineConfig({
           provider: webdriverio({
             ...bsBase,
             capabilities: {
+              'wdio:enforceWebDriverClassic': true,
               'bstack:options': {
                 ...bsCapabilities,
                 browserName: 'Chrome',

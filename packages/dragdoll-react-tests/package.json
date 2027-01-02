@@ -4,8 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "ts:check": "tsc --noEmit",
     "test:local": "vitest run --config vitest.config.ts",
-    "test:bs": "vitest run --config vitest.bs.config.ts",
+    "test:bs": "vitest run --config vitest.bs.config.ts --project \"!Safari*\" && vitest run --config vitest.bs.config.ts --project \"Safari*\"",
     "prettier:check": "prettier --check --no-error-on-unmatched-pattern \"./**/*.{ts,tsx,js,jsx,mjs,cjs,json,md,yml,yaml}\"",
     "prettier:write": "prettier --write --no-error-on-unmatched-pattern \"./**/*.{ts,tsx,js,jsx,mjs,cjs,json,md,yml,yaml}\""
   }

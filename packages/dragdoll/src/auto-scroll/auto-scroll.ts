@@ -8,19 +8,12 @@ import { getScrollLeft } from '../utils/get-scroll-left.js';
 import { getScrollLeftMax } from '../utils/get-scroll-left-max.js';
 import { getScrollTop } from '../utils/get-scroll-top.js';
 import { getScrollTopMax } from '../utils/get-scroll-top-max.js';
-import { isIntersecting } from '../utils/is-intersecting.js';
-import { ObjectPool } from '../utils/object-pool.js';
+import { getStyle } from '../utils/get-style.js';
+import { isWindow } from '../utils/is-window.js';
 
 // ---------
 // Constants
 // ---------
-
-const TEMP_RECT: Rect = {
-  width: 0,
-  height: 0,
-  x: 0,
-  y: 0,
-};
 
 const TARGET_RECT: Rect = {
   width: 0,
@@ -30,6 +23,9 @@ const TARGET_RECT: Rect = {
 };
 
 const DEFAULT_THRESHOLD = 50;
+const MAX_CACHED_REQUESTS = 200;
+const MAX_CACHED_ACTIONS = 20;
+const SCROLL_OPTIONS: ScrollToOptions = { behavior: 'instant' };
 
 const SPEED_DATA: AutoScrollSpeedData = {
   direction: 'none',
@@ -88,30 +84,24 @@ function getDirectionAsString(direction: number) {
   }
 }
 
-function getPaddedRect(rect: Rect, padding: AutoScrollTargetPadding, result: Rect) {
-  let { left = 0, right = 0, top = 0, bottom = 0 } = padding;
-
-  // Don't allow negative padding.
-  left = Math.max(0, left);
-  right = Math.max(0, right);
-  top = Math.max(0, top);
-  bottom = Math.max(0, bottom);
-
-  result.width = rect.width + left + right;
-  result.height = rect.height + top + bottom;
-  result.x = rect.x - left;
-  result.y = rect.y - top;
-
-  return result;
+function overlapsPaddedTarget(item: Rect, target: Rect, padding: AutoScrollTargetPadding) {
+  // Compute each edge separately so infinite padding never produces Infinity - Infinity.
+  return (
+    item.x + item.width > target.x - Math.max(padding.left || 0, 0) &&
+    item.x < target.x + target.width + Math.max(padding.right || 0, 0) &&
+    item.y + item.height > target.y - Math.max(padding.top || 0, 0) &&
+    item.y < target.y + target.height + Math.max(padding.bottom || 0, 0)
+  );
 }
 
-function isScrolledToMax(scrollValue: number, maxScrollValue: number) {
-  // In some scenarios the scrollValue and/or maxScrollValue can be a float
-  // with subpixel values which might cause some funky scenarios where the
-  // element tries to scroll to the end but never actually reaches it. In such
-  // cases we want to do some rounding to detect that the element has actually
-  // reached the end of the scroll.
-  return Math.ceil(scrollValue) >= Math.floor(maxScrollValue);
+function reachedScrollEnd(value: number, max: number, forward: boolean, isRtl = false) {
+  // The endpoint away from the native origin can be fractional even when
+  // scrollWidth and clientWidth are integers. In RTL that endpoint is left.
+  if (isRtl) {
+    value = max - value;
+    forward = !forward;
+  }
+  return forward ? Math.ceil(value) >= Math.floor(max) : value <= 0;
 }
 
 // -------------
@@ -224,15 +214,11 @@ class AutoScrollAction {
   element: Element | Window | null;
   requestX: AutoScrollRequest | null;
   requestY: AutoScrollRequest | null;
-  scrollLeft: number;
-  scrollTop: number;
 
   constructor() {
     this.element = null;
     this.requestX = null;
     this.requestY = null;
-    this.scrollLeft = 0;
-    this.scrollTop = 0;
   }
 
   reset() {
@@ -241,8 +227,6 @@ class AutoScrollAction {
     this.element = null;
     this.requestX = null;
     this.requestY = null;
-    this.scrollLeft = 0;
-    this.scrollTop = 0;
   }
 
   addRequest(request: AutoScrollRequest) {
@@ -266,21 +250,16 @@ class AutoScrollAction {
     }
   }
 
-  computeScrollValues() {
-    if (!this.element) return;
-    this.scrollLeft = this.requestX ? this.requestX.value : getScrollLeft(this.element);
-    this.scrollTop = this.requestY ? this.requestY.value : getScrollTop(this.element);
-  }
-
   scroll() {
-    if (!this.element) return;
+    // A request can be canceled between the read and write phases.
+    const x = this.requestX;
+    const y = this.requestY;
+    if (!this.element || (!x && !y)) return;
 
-    if (this.element.scrollTo) {
-      this.element.scrollTo(this.scrollLeft, this.scrollTop);
-    } else {
-      (this.element as Element).scrollLeft = this.scrollLeft;
-      (this.element as Element).scrollTop = this.scrollTop;
-    }
+    // The ticker already interpolates each step, even with smooth CSS.
+    SCROLL_OPTIONS.left = x ? x.value - (x.isRtl ? x.maxValue : 0) : undefined;
+    SCROLL_OPTIONS.top = y?.value;
+    this.element.scrollTo(SCROLL_OPTIONS);
   }
 }
 
@@ -289,6 +268,7 @@ class AutoScrollRequest {
   element: Element | Window | null;
   isActive: boolean;
   isEnding: boolean;
+  isRtl: boolean;
   direction: AutoScrollDirection;
   value: number;
   maxValue: number;
@@ -305,6 +285,7 @@ class AutoScrollRequest {
     this.isActive = false;
     this.isEnding = false;
     this.direction = 0;
+    this.isRtl = false;
     this.value = NaN;
     this.maxValue = 0;
     this.threshold = 0;
@@ -322,6 +303,7 @@ class AutoScrollRequest {
     this.isActive = false;
     this.isEnding = false;
     this.direction = 0;
+    this.isRtl = false;
     this.value = NaN;
     this.maxValue = 0;
     this.threshold = 0;
@@ -333,9 +315,12 @@ class AutoScrollRequest {
   }
 
   hasReachedEnd() {
-    return AUTO_SCROLL_AXIS_DIRECTION.forward & this.direction
-      ? isScrolledToMax(this.value, this.maxValue)
-      : this.value <= 0;
+    return reachedScrollEnd(
+      this.value,
+      this.maxValue,
+      !!(AUTO_SCROLL_AXIS_DIRECTION.forward & this.direction),
+      this.isRtl,
+    );
   }
 
   computeCurrentScrollValue() {
@@ -390,19 +375,15 @@ class AutoScrollRequest {
   }
 
   onStart() {
-    if (!this.item || !this.element) return;
-    const { onStart } = this.item;
-    if (typeof onStart === 'function') {
-      onStart(this.element, getDirectionAsString(this.direction));
-    }
+    if (!this.element) return;
+    const onStart = this.item?.onStart;
+    onStart?.(this.element, getDirectionAsString(this.direction));
   }
 
   onStop() {
-    if (!this.item || !this.element) return;
-    const { onStop } = this.item;
-    if (typeof onStop === 'function') {
-      onStop(this.element, getDirectionAsString(this.direction));
-    }
+    if (!this.element) return;
+    const onStop = this.item?.onStop;
+    onStop?.(this.element, getDirectionAsString(this.direction));
   }
 }
 
@@ -420,7 +401,7 @@ export function autoScrollSmoothSpeed(
 ): AutoScrollItemSpeedCallback {
   const acceleration = maxSpeed * (accelerationFactor > 0 ? 1 / accelerationFactor : Infinity);
   const deceleration = maxSpeed * (decelerationFactor > 0 ? 1 / decelerationFactor : Infinity);
-  return function (_element, data) {
+  return (_element, data) => {
     let targetSpeed = 0;
     if (!data.isEnding) {
       if (data.threshold > 0) {
@@ -449,30 +430,29 @@ export function autoScrollSmoothSpeed(
 // ---------------------
 
 export class AutoScroll {
-  readonly items: AutoScrollItem[];
   readonly settings: AutoScrollSettings;
   protected _isDestroyed: boolean;
   protected _isTicking: boolean;
   protected _tickTime: number;
   protected _tickDeltaTime: number;
-  protected _itemData: Map<AutoScrollItem, AutoScrollItemData>;
-  protected _actions: AutoScrollAction[];
+  protected _items: Map<AutoScrollItem, AutoScrollItemData>;
+  protected _actions: Map<Element | Window, AutoScrollAction>;
   protected _requests: {
     [AUTO_SCROLL_AXIS.x]: Map<AutoScrollItem, AutoScrollRequest>;
     [AUTO_SCROLL_AXIS.y]: Map<AutoScrollItem, AutoScrollRequest>;
   };
-  protected _requestPool: ObjectPool<AutoScrollRequest>;
-  protected _actionPool: ObjectPool<AutoScrollAction>;
+  protected _requestPool: AutoScrollRequest[] = [];
+  protected _actionPool: AutoScrollAction[] = [];
 
   constructor(options: AutoScrollOptions = {}) {
     const { overlapCheckInterval = 150 } = options;
 
-    this.items = [];
     this.settings = {
       overlapCheckInterval,
     };
 
-    this._actions = [];
+    this._items = new Map();
+    this._actions = new Map();
     this._isDestroyed = false;
     this._isTicking = false;
     this._tickTime = 0;
@@ -481,31 +461,13 @@ export class AutoScroll {
       [AUTO_SCROLL_AXIS.x]: new Map(),
       [AUTO_SCROLL_AXIS.y]: new Map(),
     };
-    this._itemData = new Map();
-    this._requestPool = new ObjectPool<AutoScrollRequest>(
-      (request) => request || new AutoScrollRequest(),
-      {
-        initialBatchCount: 1,
-        minBatchCount: 1,
-        onRelease: (request) => request.reset(),
-      },
-    );
-    this._actionPool = new ObjectPool<AutoScrollAction>(
-      (action) => action || new AutoScrollAction(),
-      {
-        batchSize: 10,
-        initialBatchCount: 1,
-        minBatchCount: 1,
-        onRelease: (action) => action.reset(),
-      },
-    );
 
     this._frameRead = this._frameRead.bind(this);
     this._frameWrite = this._frameWrite.bind(this);
   }
 
   protected _frameRead(time: number) {
-    if (this._isDestroyed) return;
+    if (!this._isTicking) return;
     if (time && this._tickTime) {
       this._tickDeltaTime = time - this._tickTime;
       this._tickTime = time;
@@ -547,6 +509,8 @@ export class AutoScroll {
     threshold: number,
     distance: number,
     maxValue: number,
+    isRtl = false,
+    value = NaN,
   ) {
     const reqMap = this._requests[axis];
     let request = reqMap.get(item);
@@ -556,7 +520,7 @@ export class AutoScroll {
         request.reset();
       }
     } else {
-      request = this._requestPool.get();
+      request = this._requestPool.pop() || new AutoScrollRequest();
       reqMap.set(item, request);
     }
 
@@ -566,6 +530,8 @@ export class AutoScroll {
     request.threshold = threshold;
     request.distance = distance;
     request.maxValue = maxValue;
+    request.isRtl = isRtl;
+    request.value = value;
   }
 
   protected _cancelItemScroll(item: AutoScrollItem, axis: AutoScrollAxis) {
@@ -574,8 +540,10 @@ export class AutoScroll {
     if (!request) return;
 
     if (request.action) request.action.removeRequest(request);
-    this._requestPool.release(request);
     reqMap.delete(item);
+    // Reset also fires onStop, even when the pool is full.
+    request.reset();
+    if (this._requestPool.length < MAX_CACHED_REQUESTS) this._requestPool.push(request);
   }
 
   protected _checkItemOverlap(item: AutoScrollItem, checkX: boolean, checkY: boolean) {
@@ -586,7 +554,7 @@ export class AutoScroll {
       return;
     }
 
-    const itemData = this._itemData.get(item);
+    const itemData = this._items.get(item);
     const moveDirectionX = itemData?.directionX;
     const moveDirectionY = itemData?.directionY;
     if (!moveDirectionX && !moveDirectionY) {
@@ -602,6 +570,8 @@ export class AutoScroll {
     let xDirection: AutoScrollDirectionX = AUTO_SCROLL_DIRECTION.none;
     let xDistance = 0;
     let xMaxScroll = 0;
+    let xIsRtl = false;
+    let xValue = 0;
 
     let yElement: Window | Element | null = null;
     let yPriority = -Infinity;
@@ -641,10 +611,7 @@ export class AutoScroll {
         // If the target has virtual extra padding defined and it's padded
         // version overlaps with item then let's compute the shortest distance
         // between item and target and use that value (negated) as testScore.
-        if (
-          target.padding &&
-          isIntersecting(clientRect, getPaddedRect(testRect, target.padding, TEMP_RECT))
-        ) {
+        if (target.padding && overlapsPaddedTarget(clientRect, testRect, target.padding)) {
           testScore = -(getDistance(clientRect, testRect) || 0);
         }
         // Otherwise let's ignore this target.
@@ -660,8 +627,6 @@ export class AutoScroll {
         testMaxScrollX > 0 &&
         (testPriority > xPriority || testScore > xScore)
       ) {
-        let testDistance = 0;
-        let testDirection: AutoScrollDirectionX = AUTO_SCROLL_DIRECTION.none;
         const testThreshold = computeThreshold(targetThreshold, testRect.width);
         const testEdgeOffset = computeEdgeOffset(
           testThreshold,
@@ -670,30 +635,29 @@ export class AutoScroll {
           testRect.width,
         );
 
-        if (moveDirectionX === AUTO_SCROLL_DIRECTION.right) {
-          testDistance =
-            testRect.x + testRect.width + testEdgeOffset - (clientRect.x + clientRect.width);
-          if (
-            testDistance <= testThreshold &&
-            !isScrolledToMax(getScrollLeft(testElement), testMaxScrollX)
-          ) {
-            testDirection = AUTO_SCROLL_DIRECTION.right;
+        const right = moveDirectionX === AUTO_SCROLL_DIRECTION.right;
+        const testDistance = right
+          ? testRect.x + testRect.width + testEdgeOffset - (clientRect.x + clientRect.width)
+          : clientRect.x - (testRect.x - testEdgeOffset);
+        if (testDistance <= testThreshold) {
+          // RTL scrollLeft ranges from -max to 0. Keep requests in physical
+          // coordinates from the left edge and convert back only when writing.
+          const element = isWindow(testElement)
+            ? testElement.document.documentElement
+            : testElement;
+          const isRtl = getStyle(element).direction === 'rtl';
+          const value = getScrollLeft(testElement) + (isRtl ? testMaxScrollX : 0);
+          if (!reachedScrollEnd(value, testMaxScrollX, right, isRtl)) {
+            xElement = testElement;
+            xPriority = testPriority;
+            xThreshold = testThreshold;
+            xScore = testScore;
+            xDirection = right ? AUTO_SCROLL_DIRECTION.right : AUTO_SCROLL_DIRECTION.left;
+            xDistance = testDistance;
+            xMaxScroll = testMaxScrollX;
+            xIsRtl = isRtl;
+            xValue = value;
           }
-        } else if (moveDirectionX === AUTO_SCROLL_DIRECTION.left) {
-          testDistance = clientRect.x - (testRect.x - testEdgeOffset);
-          if (testDistance <= testThreshold && getScrollLeft(testElement) > 0) {
-            testDirection = AUTO_SCROLL_DIRECTION.left;
-          }
-        }
-
-        if (testDirection) {
-          xElement = testElement;
-          xPriority = testPriority;
-          xThreshold = testThreshold;
-          xScore = testScore;
-          xDirection = testDirection;
-          xDistance = testDistance;
-          xMaxScroll = testMaxScrollX;
         }
       }
 
@@ -719,7 +683,7 @@ export class AutoScroll {
             testRect.y + testRect.height + testEdgeOffset - (clientRect.y + clientRect.height);
           if (
             testDistance <= testThreshold &&
-            !isScrolledToMax(getScrollTop(testElement), testMaxScrollY)
+            !reachedScrollEnd(getScrollTop(testElement), testMaxScrollY, true)
           ) {
             testDirection = AUTO_SCROLL_DIRECTION.down;
           }
@@ -753,6 +717,8 @@ export class AutoScroll {
           xThreshold,
           xDistance,
           xMaxScroll,
+          xIsRtl,
+          xValue,
         );
       } else {
         this._cancelItemScroll(item, AUTO_SCROLL_AXIS.x);
@@ -813,7 +779,7 @@ export class AutoScroll {
       // let's stop scrolling.
       if (testScore === -Infinity) {
         const padding = target.scrollPadding || target.padding;
-        if (!(padding && isIntersecting(clientRect, getPaddedRect(testRect, padding, TEMP_RECT)))) {
+        if (!padding || !overlapsPaddedTarget(clientRect, testRect, padding)) {
           break;
         }
       }
@@ -854,14 +820,19 @@ export class AutoScroll {
       }
 
       // Stop scrolling if we have reached max scroll value.
-      const testScroll = testIsAxisX ? getScrollLeft(testElement) : getScrollTop(testElement);
-      hasReachedEnd =
-        AUTO_SCROLL_AXIS_DIRECTION.forward & scrollRequest.direction
-          ? isScrolledToMax(testScroll, testMaxScroll)
-          : testScroll <= 0;
+      const testScroll = testIsAxisX
+        ? getScrollLeft(testElement) + (scrollRequest.isRtl ? testMaxScroll : 0)
+        : getScrollTop(testElement);
+      hasReachedEnd = reachedScrollEnd(
+        testScroll,
+        testMaxScroll,
+        !!(AUTO_SCROLL_AXIS_DIRECTION.forward & scrollRequest.direction),
+        scrollRequest.isRtl,
+      );
       if (hasReachedEnd) break;
 
       // Scrolling can continue, let's update the values.
+      if (scrollRequest.isRtl) scrollRequest.value += testMaxScroll - scrollRequest.maxValue;
       scrollRequest.maxValue = testMaxScroll;
       scrollRequest.threshold = testThreshold;
       scrollRequest.distance = testDistance;
@@ -882,9 +853,7 @@ export class AutoScroll {
   }
 
   protected _updateItems() {
-    for (let i = 0; i < this.items.length; i++) {
-      const item = this.items[i];
-      const itemData = this._itemData.get(item)!;
+    for (const [item, itemData] of this._items) {
       const { x, y } = item.position;
       const prevX = itemData.positionX;
       const prevY = itemData.positionY;
@@ -922,14 +891,10 @@ export class AutoScroll {
   }
 
   protected _updateRequests() {
-    const items = this.items;
     const requestsX = this._requests[AUTO_SCROLL_AXIS.x];
     const requestsY = this._requests[AUTO_SCROLL_AXIS.y];
 
-    let i = 0;
-    for (; i < items.length; i++) {
-      const item = items[i];
-      const itemData = this._itemData.get(item)!;
+    for (const [item, itemData] of this._items) {
       const checkTime = itemData.overlapCheckRequestTime;
       let needsCheck =
         checkTime > 0 && this._tickTime - checkTime > this.settings.overlapCheckInterval;
@@ -962,74 +927,48 @@ export class AutoScroll {
   }
 
   protected _requestAction(request: AutoScrollRequest, axis: AutoScrollAxis) {
-    const isAxisX = axis === AUTO_SCROLL_AXIS.x;
-    let action: AutoScrollAction | null = null;
-
-    let i = 0;
-    for (; i < this._actions.length; i++) {
-      action = this._actions[i];
-
-      // If the action's request does not match the request's -> skip.
-      if (request.element !== action.element) {
-        action = null;
-        continue;
-      }
-
-      // If the request and action share the same element, but the request slot
-      // for the requested axis is already reserved let's ignore and cancel this
-      // request.
-      if (isAxisX ? action.requestX : action.requestY) {
-        this._cancelItemScroll(request.item!, axis);
-        return;
-      }
-
-      // Seems like we have found our action, let's break the loop.
-      break;
+    const element = request.element!;
+    let action = this._actions.get(element);
+    if (!action) {
+      action = this._actionPool.pop() || new AutoScrollAction();
+      action.element = element;
+      this._actions.set(element, action);
+    } else if (axis === AUTO_SCROLL_AXIS.x ? action.requestX : action.requestY) {
+      // Only one request per element and axis can scroll in a frame.
+      this._cancelItemScroll(request.item!, axis);
+      return;
     }
 
-    if (!action) action = this._actionPool.get();
-    action.element = request.element;
     action.addRequest(request);
 
+    // Tick the request.
     request.tick(this._tickDeltaTime);
-    this._actions.push(action);
   }
 
   protected _updateActions() {
-    let i = 0;
-
     // Generate actions.
-    for (i = 0; i < this.items.length; i++) {
-      const item = this.items[i];
+    for (const item of this._items.keys()) {
       const reqX = this._requests[AUTO_SCROLL_AXIS.x].get(item);
       const reqY = this._requests[AUTO_SCROLL_AXIS.y].get(item);
       if (reqX) this._requestAction(reqX, AUTO_SCROLL_AXIS.x);
       if (reqY) this._requestAction(reqY, AUTO_SCROLL_AXIS.y);
     }
-
-    // Compute scroll values.
-    for (i = 0; i < this._actions.length; i++) {
-      this._actions[i].computeScrollValues();
-    }
   }
 
   protected _applyActions() {
-    // No actions -> no scrolling.
-    if (!this._actions.length) return;
-
-    // Scroll all the required elements.
-    let i = 0;
-    for (i = 0; i < this._actions.length; i++) {
-      this._actions[i].scroll();
-      this._actionPool.release(this._actions[i]);
+    const actions = this._actions;
+    const pool = this._actionPool;
+    if (!actions.size) return;
+    for (const action of actions.values()) {
+      action.scroll();
+      action.reset();
+      if (pool.length < MAX_CACHED_ACTIONS) pool.push(action);
     }
-
-    // Reset actions.
-    this._actions.length = 0;
+    actions.clear();
   }
 
   addItem(item: AutoScrollItem) {
-    if (this._isDestroyed || this._itemData.has(item)) return;
+    if (this._isDestroyed || this._items.has(item)) return;
 
     const { x, y } = item.position;
     const itemData = new AutoScrollItemData();
@@ -1040,31 +979,17 @@ export class AutoScroll {
     itemData.directionY = AUTO_SCROLL_DIRECTION.none;
     itemData.overlapCheckRequestTime = this._tickTime;
 
-    this._itemData.set(item, itemData);
-    this.items.push(item);
+    this._items.set(item, itemData);
     if (!this._isTicking) this._startTicking();
   }
 
   removeItem(item: AutoScrollItem) {
-    if (this._isDestroyed) return;
+    if (!this._items.delete(item)) return;
 
-    const index = this.items.indexOf(item);
-    if (index === -1) return;
+    this._cancelItemScroll(item, AUTO_SCROLL_AXIS.x);
+    this._cancelItemScroll(item, AUTO_SCROLL_AXIS.y);
 
-    if (this._requests[AUTO_SCROLL_AXIS.x].get(item)) {
-      this._cancelItemScroll(item, AUTO_SCROLL_AXIS.x);
-      this._requests[AUTO_SCROLL_AXIS.x].delete(item);
-    }
-
-    if (this._requests[AUTO_SCROLL_AXIS.y].get(item)) {
-      this._cancelItemScroll(item, AUTO_SCROLL_AXIS.y);
-      this._requests[AUTO_SCROLL_AXIS.y].delete(item);
-    }
-
-    this._itemData.delete(item);
-    this.items.splice(index, 1);
-
-    if (this._isTicking && !this.items.length) {
+    if (this._isTicking && !this._items.size) {
       this._stopTicking();
     }
   }
@@ -1092,10 +1017,14 @@ export class AutoScroll {
 
   destroy() {
     if (this._isDestroyed) return;
-    this.items.forEach((item) => this.removeItem(item));
-    this._requestPool.destroy();
-    this._actionPool.destroy();
-    this._actions.length = 0;
     this._isDestroyed = true;
+
+    for (const item of this._items.keys()) {
+      this.removeItem(item);
+    }
+
+    this._requestPool.length = 0;
+    this._actionPool.length = 0;
+    this._actions.clear();
   }
 }

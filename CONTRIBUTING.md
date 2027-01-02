@@ -4,7 +4,7 @@ Thanks for the interest in contributing to DragDoll! Here you will find some ins
 
 ## Creating an issue
 
-Please [create an issue](https://github.com/niklasramo/dragdoll/issues/new) and explain the it in detail. If possible create a [reduced test case](https://css-tricks.com/reduced-test-cases/) and share a link to it.
+Please [create an issue](https://github.com/niklasramo/dragdoll/issues/new) and explain it in detail. If possible create a [reduced test case](https://css-tricks.com/reduced-test-cases/) and share a link to it.
 
 ## Creating a pull request
 
@@ -13,26 +13,18 @@ Please [create an issue](https://github.com/niklasramo/dragdoll/issues/new) and 
    - After you get green light it's time to get coding.
 2. **Fork the repo and create a new branch for your pull request.**
    - [Fork DragDoll](https://github.com/niklasramo/dragdoll#fork-destination-box).
-   - Create a new branch for your pull request from the master branch. The name of the pull request branch should start with the id of the issue you opened for the pull request, e.g. `#123-fix-something`.
-3. **Setup the development environment.**
-   - Run `npm ci` in the root to install dependencies for all workspaces.
-   - You can now run the following commands in the _root_:
-     - `npm run build`
-       - Builds the library (`dragdoll`), test suite (`dragdoll-tests`), and docs examples (`dragdoll-docs`), in that order.
-     - `npm run format`
-       - Formats all files in all workspaces with Prettier.
-     - `npm run lint`
-       - Lints all files in all workspaces with Prettier and validates TS types.
-     - `npm run test:bs`
-       - Runs tests (from `dragdoll-tests`) in Browserstack.
-       - To make this work you need to create an `.env` file in the project root with `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY` variables.
-     - `npm run test:local`
-       - Runs tests (from `dragdoll-tests`) locally in Chrome and Firefox. You have to have them both installed.
-4. **Do the updates.**
-   - Remember scope. Don't refactor things that are not related to the pull request.
-   - After you're done update tests (`dragdoll-tests`) and docs (`dragdoll-docs`) if necessary.
-5. **Build and test changes.**
-   - Run `npm run build` to build the lib after the changes and then run `npm run test:bs` (or `npm run test:local`) to make sure the changes didn't cause regressions.
+   - Create a new branch for your pull request from the `main` branch. The name of the pull request branch should start with the id of the issue you opened for the pull request, e.g. `#123-fix-something`.
+3. **Set up the development environment.**
+   - Use Node 24.22.1 or later in the 24.x line, npm 11, Chrome and Firefox.
+   - Run `npm ci` from the repository root to install all workspaces.
+4. **Update the code, tests and docs.**
+   - Keep changes focused on the issue.
+   - Update the relevant tests and check both the [maintainer docs](docs/) and the [user guides](packages/dragdoll-docs/docs/).
+5. **Build and test changes from the repository root.**
+   - Run `npm run build` first. It formats the code, builds the core and both framework packages, then builds the examples.
+   - Run `npm run lint` to check TypeScript, Prettier and ESLint.
+   - Run `npm run test:local`, `npm run test:react:local` and `npm run test:solid:local` in Chrome and Firefox.
+   - Run `npm run docs:build` to verify the VitePress site. See [Testing](docs/testing.md) for BrowserStack configuration.
 6. **Create the pull request.**
    - Do your best to explain what the pull request fixes.
    - Mention which issue(s) will be closed by the pull request, e.g. `Closes #123`.

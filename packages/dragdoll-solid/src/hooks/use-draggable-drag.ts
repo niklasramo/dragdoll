@@ -9,8 +9,8 @@ export function useDraggableDrag<S extends Sensor = Sensor>(
   trackMove = false,
 ) {
   const resolvedDraggable = createMemo(() => resolveMaybeAccessor(draggableInput));
-  const [drag, setDrag] = createSignal<DraggableDrag<S> | null>(null);
-  const [tick, setTick] = createSignal(0);
+  // Move events mutate the same drag object in place.
+  const [drag, setDrag] = createSignal<DraggableDrag<S> | null>(null, { equals: false });
 
   createEffect(() => {
     const draggable = resolvedDraggable();
@@ -24,9 +24,7 @@ export function useDraggableDrag<S extends Sensor = Sensor>(
     let moveId: ReturnType<Draggable<S>['on']> | null = null;
     if (trackMove) {
       moveId = draggable.on(DraggableEventType.Move, () => {
-        if (draggable.drag) {
-          setTick((value) => (value + 1) % Number.MAX_SAFE_INTEGER);
-        }
+        if (draggable.drag) setDrag(draggable.drag);
       });
     }
 
@@ -41,8 +39,5 @@ export function useDraggableDrag<S extends Sensor = Sensor>(
     });
   });
 
-  return createMemo(() => {
-    tick();
-    return drag();
-  });
+  return drag;
 }

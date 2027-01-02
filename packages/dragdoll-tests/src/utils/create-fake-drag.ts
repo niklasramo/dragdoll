@@ -55,8 +55,7 @@ export async function createFakeDrag(steps: FakeDragStepList, options: FakeDragO
     const isEnd = i === finalSteps.length - 1;
     const { x, y } = finalSteps[i];
 
-    // If this is a move event let's make sure clientX or clientY has changed
-    // from previous step.
+    // Skip repeated positions between the start and end steps.
     if (!isStart && !isEnd) {
       const prevStep = finalSteps[i - 1];
       if (prevStep.x === x && prevStep.y === y) {

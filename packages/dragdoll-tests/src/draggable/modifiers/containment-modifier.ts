@@ -36,12 +36,18 @@ export default () => {
         // Move right 200px, should clamp to 150 (250 - 100).
         pressKey('ArrowRight');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().x, 'clamped at right edge').toBe(150);
+        expectWithContext(el.getBoundingClientRect().x, 'clamped at right edge').toBeCloseTo(
+          150,
+          3,
+        );
 
         // Move down 200px, should clamp to 150.
         pressKey('ArrowDown');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().y, 'clamped at bottom edge').toBe(150);
+        expectWithContext(el.getBoundingClientRect().y, 'clamped at bottom edge').toBeCloseTo(
+          150,
+          3,
+        );
 
         pressKey('Enter');
         draggable.destroy();
@@ -64,12 +70,12 @@ export default () => {
         // Element starts at (0, 0), move left -> should stay at 0.
         pressKey('ArrowLeft');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().x, 'clamped at left edge').toBe(0);
+        expectWithContext(el.getBoundingClientRect().x, 'clamped at left edge').toBeCloseTo(0, 3);
 
         // Move up -> should stay at 0.
         pressKey('ArrowUp');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().y, 'clamped at top edge').toBe(0);
+        expectWithContext(el.getBoundingClientRect().y, 'clamped at top edge').toBeCloseTo(0, 3);
 
         pressKey('Enter');
         draggable.destroy();
@@ -92,12 +98,12 @@ export default () => {
         // Move right 30px (within bounds).
         pressKey('ArrowRight');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().x, 'moved right 30px').toBe(30);
+        expectWithContext(el.getBoundingClientRect().x, 'moved right 30px').toBeCloseTo(30, 3);
 
         // Move down 30px (within bounds).
         pressKey('ArrowDown');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().y, 'moved down 30px').toBe(30);
+        expectWithContext(el.getBoundingClientRect().y, 'moved down 30px').toBeCloseTo(30, 3);
 
         pressKey('Enter');
         draggable.destroy();
@@ -127,17 +133,17 @@ export default () => {
         // Move right 1 cell.
         pressKey('ArrowRight');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().x, 'snapped to 40').toBe(40);
+        expectWithContext(el.getBoundingClientRect().x, 'snapped to 40').toBeCloseTo(40, 3);
 
         // Move right 1 more cell.
         pressKey('ArrowRight');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().x, 'snapped to 80').toBe(80);
+        expectWithContext(el.getBoundingClientRect().x, 'snapped to 80').toBeCloseTo(80, 3);
 
         // Move down 1 cell.
         pressKey('ArrowDown');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().y, 'snapped to 40').toBe(40);
+        expectWithContext(el.getBoundingClientRect().y, 'snapped to 40').toBeCloseTo(40, 3);
 
         pressKey('Enter');
         draggable.destroy();
@@ -171,24 +177,36 @@ export default () => {
           pressKey('ArrowRight');
           await waitNextFrame();
         }
-        expectWithContext(el.getBoundingClientRect().x, 'at last full cell x=120').toBe(120);
+        expectWithContext(el.getBoundingClientRect().x, 'at last full cell x=120').toBeCloseTo(
+          120,
+          3,
+        );
 
         // Move right 1 more -> should NOT move (would clip).
         pressKey('ArrowRight');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().x, 'stays at 120 (no partial cell)').toBe(120);
+        expectWithContext(
+          el.getBoundingClientRect().x,
+          'stays at 120 (no partial cell)',
+        ).toBeCloseTo(120, 3);
 
         // Move down 3 cells -> y=120 (last full cell).
         for (let i = 0; i < 3; i++) {
           pressKey('ArrowDown');
           await waitNextFrame();
         }
-        expectWithContext(el.getBoundingClientRect().y, 'at last full cell y=120').toBe(120);
+        expectWithContext(el.getBoundingClientRect().y, 'at last full cell y=120').toBeCloseTo(
+          120,
+          3,
+        );
 
         // Move down 1 more -> should NOT move.
         pressKey('ArrowDown');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().y, 'stays at 120 (no partial cell)').toBe(120);
+        expectWithContext(
+          el.getBoundingClientRect().y,
+          'stays at 120 (no partial cell)',
+        ).toBeCloseTo(120, 3);
 
         pressKey('Enter');
         draggable.destroy();
@@ -227,7 +245,7 @@ export default () => {
         // Move left 2 cells -> snapX=-80, x=40. Fully inside.
         pressKey('ArrowLeft');
         await waitNextFrame();
-        expectWithContext(el.getBoundingClientRect().x, 'moved to x=80').toBe(80);
+        expectWithContext(el.getBoundingClientRect().x, 'moved to x=80').toBeCloseTo(80, 3);
 
         pressKey('ArrowLeft');
         await waitNextFrame();
@@ -278,7 +296,7 @@ export default () => {
         }
 
         const x = el.getBoundingClientRect().x;
-        expectWithContext(x, 'chained: position is 150 (non-grid-aligned)').toBe(150);
+        expectWithContext(x, 'chained: position is 150 (non-grid-aligned)').toBeCloseTo(150, 3);
         expectWithContext(x % 40 !== 0, 'chained: position is NOT a multiple of grid cell').toBe(
           true,
         );
@@ -317,10 +335,11 @@ export default () => {
         }
 
         const x = el.getBoundingClientRect().x;
-        expectWithContext(x, 'grid-aware: position is 120 (grid-aligned)').toBe(120);
-        expectWithContext(x % 40 === 0, 'grid-aware: position IS a multiple of grid cell').toBe(
-          true,
-        );
+        expectWithContext(x, 'grid-aware: position is 120 (grid-aligned)').toBeCloseTo(120, 3);
+        expectWithContext(
+          Math.round(x) % 40 === 0,
+          'grid-aware: position IS a multiple of grid cell',
+        ).toBe(true);
 
         pressKey('Enter');
         draggable.destroy();

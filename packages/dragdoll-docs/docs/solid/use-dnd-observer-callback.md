@@ -9,12 +9,7 @@ The closest [`DndObserverContext`](/solid/dnd-observer-context) will be used aut
 ```tsx
 /** @jsxImportSource solid-js */
 import { render } from 'solid-js/web';
-import {
-  DndObserverContext,
-  useDndObserver,
-  useDndObserverCallback,
-  useDndObserverContext,
-} from 'dragdoll-solid';
+import { DndObserverContext, useDndObserver, useDndObserverCallback } from 'dragdoll-solid';
 import { DndObserverEventType } from 'dragdoll';
 
 function App() {
@@ -26,18 +21,16 @@ function App() {
   // third argument (as is done in this example).
   useDndObserverCallback(
     DndObserverEventType.Enter,
-    ({ draggable, droppable }) => {
-      console.log('Entered:', droppable.data.name);
+    ({ addedContacts }) => {
+      for (const target of addedContacts) console.log('Entered', target.id);
     },
     observer,
   );
 
-  // You don't have to wrap the callback in a memo or accessor, it's handled
-  // internally in a stable and performant way.
   useDndObserverCallback(
     DndObserverEventType.Leave,
-    ({ draggable, droppable }) => {
-      console.log('Left:', droppable.data.name);
+    ({ removedContacts }) => {
+      for (const target of removedContacts) console.log('Left', target.id);
     },
     observer,
   );
@@ -53,10 +46,10 @@ function App() {
 function FooComponent() {
   // The closest dnd context from DndObserverContext will be used automatically.
   useDndObserverCallback(DndObserverEventType.Start, ({ draggable }) => {
-    console.log('Started:', draggable.data.name);
+    console.log('Started:', draggable.id);
   });
   useDndObserverCallback(DndObserverEventType.End, ({ draggable }) => {
-    console.log('Ended:', draggable.data.name);
+    console.log('Ended:', draggable.id);
   });
 
   return <div>Foo component</div>;
@@ -73,7 +66,7 @@ function useDndObserverCallback<
   K extends keyof DndObserverEventCallbacks<T> = keyof DndObserverEventCallbacks<T>,
 >(
   eventType: K,
-  callback?: MaybeAccessor<DndObserverEventCallbacks<T>[K] | undefined>,
+  callback: MaybeAccessor<DndObserverEventCallbacks<T>[K] | undefined>,
   dndObserver?: MaybeAccessor<DndObserver<T> | null>,
 ): void;
 ```
@@ -96,13 +89,11 @@ The event type to listen for. See `DndObserver` [events](/dnd-observer.html#even
 type callback = MaybeAccessor<DndObserverEventCallbacks<T>[K] | undefined>;
 ```
 
-The callback function to call when the event occurs. If `undefined`, no listener is attached. Can be a plain function or an accessor returning a function.
+Pass a handler or an accessor that returns the current handler. The hook calls zero-argument functions only when an event arrives. If the function returns another function, the hook forwards the event to it. A regular handler should return nothing.
 
-> [!IMPORTANT]
-> Callbacks do not need special handling. The hook stores a reference to the latest callback internally.
+Pass `undefined` to skip subscribing. An accessor can return `undefined` to ignore the current event.
 
-- Optional.
-- Default is `undefined`.
+A `destroy` handler receives the event when the same component owns and disposes the instance. If the component subscribes to an external instance, unmounting removes the subscription and leaves that instance alone.
 
 ### dndObserver
 
@@ -121,7 +112,7 @@ The [`DndObserver`](/dnd-observer) instance to attach the listener to. Can be an
 type returnValue = void;
 ```
 
-Returns nothing. The hook manages the subscription lifecycle internally, attaching and detaching the listener as the observer or callback changes.
+Returns nothing. The hook manages the subscription lifecycle internally, attaching and detaching the listener as the observer changes.
 
 ## Notes
 

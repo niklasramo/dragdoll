@@ -46,7 +46,7 @@ Since Solid components run their setup code only once, there is no need to memoi
 
 These settings are always merged with the default settings and then provided to the [`Droppable`](/droppable) instance. This way there will be no cumulative effect of settings changes over time meaning that the old settings will be completely overridden by the new settings.
 
-Treat these as live settings that can be updated dynamically without recreating the droppable (except for `id`, which will cause the droppable to be recreated). When `accept` or `computeClientRect` change, the hook will automatically trigger collision detection updates.
+Changing the element or `id` creates a new droppable. Changes to `accept`, `data`, and `computeClientRect` update the existing instance, whether you pass the element directly or attach it through the ref. Changing `accept` or `computeClientRect` also triggers collision detection. Removing a custom `computeClientRect` restores the default measurement.
 
 #### id
 
@@ -54,7 +54,7 @@ Treat these as live settings that can be updated dynamically without recreating 
 type id = DroppableId;
 ```
 
-The `id` is a unique identifier for the droppable that is assigned as the droppable's [`id`](/droppable#id-1) property. It can only be provided once via the constructor options and _should not_ be changed after instantiation.
+The `id` is a unique identifier for the droppable that is assigned as the droppable's [`id`](/droppable#id-1) property.
 
 > [!IMPORTANT]
 > The `Droppable` instance will be _automatically recreated_ when the `id` setting is explicitly provided and changed.
@@ -106,10 +106,10 @@ Check the [`computeClientRect`](/droppable#computeclientrect) core docs for more
 #### element
 
 ```ts
-type element = HTMLElement | SVGSVGElement;
+type element = HTMLElement | SVGSVGElement | null;
 ```
 
-The element to use as the drop zone. If not provided, use the returned ref callback to attach to an element. Can be `null` if you're using a custom `computeClientRect` function.
+Pass an element to attach the drop zone directly, or leave this setting `undefined` and use the returned ref callback. Setting it to `null` disables the droppable, even with a custom `computeClientRect`.
 
 - Optional.
 - Default is `undefined`.
@@ -155,12 +155,12 @@ Returns a read-only array with two elements:
 ### UseDroppableSettings
 
 ```ts
-// Import
 import type { UseDroppableSettings } from 'dragdoll-solid';
+```
 
-// Interface
+```ts
 interface UseDroppableSettings extends DroppableOptions {
-  element?: HTMLElement | SVGSVGElement;
+  element?: HTMLElement | SVGSVGElement | null;
   dndObserver?: DndObserver<any> | null;
 }
 ```

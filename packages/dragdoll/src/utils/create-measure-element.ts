@@ -1,7 +1,7 @@
 import { setStyles } from './set-styles.js';
 
-export function createMeasureElement() {
-  const el = document.createElement('div');
+export function createMeasureElement(doc: Document = document) {
+  const el = doc.createElement('div');
   el.classList.add('dragdoll-measure');
   setStyles(
     el,

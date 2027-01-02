@@ -34,11 +34,10 @@ const draggable = new Draggable([sensor], {
 ## Class
 
 ```ts
-class KeyboardMotionSensor<E extends KeyboardMotionSensorEvents = KeyboardMotionSensorEvents>
-  extends BaseMotionSensor<E>
-  implements Sensor<E>
-{
-  constructor(element: Element | null, options: Partial<KeyboardMotionSensorSettings<E>> = {}) {}
+declare class KeyboardMotionSensor<
+  E extends KeyboardMotionSensorEvents = KeyboardMotionSensorEvents,
+> extends BaseMotionSensor<E> {
+  constructor(element: Element | null, options?: Partial<KeyboardMotionSensorSettings<E>>);
 }
 ```
 
@@ -72,17 +71,7 @@ type startPredicate = (
 
 Start predicate function that determines if drag should start. Return `null` or `undefined` if you don't want drag to start. If you want drag to start return an object with `x` and `y` properties that define the drag's initial viewport coordinates.
 
-Default:
-
-```ts
-(_e, sensor) => {
-  if (sensor.element && document.activeElement === sensor.element) {
-    const { left, top } = sensor.element.getBoundingClientRect();
-    return { x: left, y: top };
-  }
-  return null;
-};
-```
+By default, the sensor starts only when its element has focus in its own document or shadow root. It uses the top-left corner of the element’s bounding rectangle as the starting position. A sensor with `element: null` needs a custom predicate.
 
 ### computeSpeed
 
@@ -223,13 +212,21 @@ const id = keyboardMotionSensor.on('start', (e) => console.log('start', e));
 keyboardMotionSensor.off('start', id);
 ```
 
+### updateElement
+
+```ts
+type updateElement = (element: Element | null) => void;
+```
+
+Changes the focus target and moves the blur listener if enabled. A target in another document also moves the document listeners. Passing `null` keeps the current document listeners but removes the focus target, so starting a new drag requires a custom [`startPredicate`](#startpredicate).
+
 ### updateSettings
 
 ```ts
 type updateSettings = (options: Partial<KeyboardMotionSensorSettings<E>>) => void;
 ```
 
-Updates the sensor's settings. Accepts a partial [`KeyboardMotionSensorSettings`](#keyboardsensorsettings) object as the first argument, only the options you provide will be updated. Check the [Settings](#settings) section for more information about the settings.
+Pass only the [settings](#settings) you want to change. Omitted settings keep their current values.
 
 **Example**
 
@@ -243,10 +240,14 @@ keyboardMotionSensor.updateSettings({
 });
 ```
 
+### Inherited methods
+
+Use [`cancel()`](/base-sensor#cancel) to end the current gesture or [`destroy()`](/base-sensor#destroy) to cancel it and release the sensor’s listeners.
+
 ## Events
 
 > [!NOTE]
-> To minimize memory allocations, event data objects are pooled and mutated between events. Treat them as read-only and do not store them for later use. If you need to persist the data, extract the specific values you need or clone the object.
+> Sensors can reuse event objects and update them in place. Treat each event as read-only and copy any values you need after the callback returns.
 
 KeyboardMotionSensor emits the default base motion sensor events as described in the [BaseMotionSensor](/base-motion-sensor#events) documentation.
 
@@ -257,11 +258,11 @@ Here's a list of additional exports that are available in the `dragdoll/sensors/
 ### KeyboardMotionSensorDefaultSettings
 
 ```ts
-// Import
 import { KeyboardMotionSensorDefaultSettings } from 'dragdoll/sensors/keyboard-motion';
+```
 
-// Constant
-const KeyboardMotionSensorDefaultSettings: KeyboardMotionSensorSettings<any>;
+```ts
+declare const KeyboardMotionSensorDefaultSettings: KeyboardMotionSensorSettings<any>;
 ```
 
 ## Types
@@ -269,20 +270,20 @@ const KeyboardMotionSensorDefaultSettings: KeyboardMotionSensorSettings<any>;
 ### KeyboardMotionSensorEvents
 
 ```ts
-// Import
 import type { KeyboardMotionSensorEvents } from 'dragdoll/sensors/keyboard-motion';
+```
 
-// Interface
+```ts
 interface KeyboardMotionSensorEvents extends BaseMotionSensorEvents {}
 ```
 
 ### KeyboardMotionSensorSettings
 
 ```ts
-// Import
 import type { KeyboardMotionSensorSettings } from 'dragdoll/sensors/keyboard-motion';
+```
 
-// Interface
+```ts
 interface KeyboardMotionSensorSettings<
   E extends KeyboardMotionSensorEvents = KeyboardMotionSensorEvents,
 > {

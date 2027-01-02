@@ -8,6 +8,7 @@ import { autoScrollSmoothSpeed } from '../../auto-scroll/auto-scroll.js';
 import type { Sensor } from '../../sensors/sensor.js';
 import { autoScroll } from '../../singletons/auto-scroll.js';
 import type { Point, Rect, Writeable } from '../../types.js';
+import { createRect } from '../../utils/create-rect.js';
 import type { Draggable, DraggablePluginMap } from '../draggable.js';
 import { DraggableEventType } from '../draggable.js';
 
@@ -35,7 +36,7 @@ function getDefaultSettings<S extends Sensor>() {
         return primaryItem.position;
       }
 
-      // Fallback to the sensor's clientX/clientY values.
+      // Use the sensor's normalized coordinates when the drag has no items.
       const e = drag && (drag.moveEvent || drag.startEvent);
       AUTOSCROLL_POSITION.x = e ? e.x : 0;
       AUTOSCROLL_POSITION.y = e ? e.y : 0;
@@ -48,8 +49,7 @@ function getDefaultSettings<S extends Sensor>() {
       const clientRect = draggable.getClientRect();
       if (clientRect) return clientRect;
 
-      // Fallback to the sensor's clientX/clientY values and a static size of
-      // 50x50px.
+      // Center a 50 px square on the sensor when no rectangle is available.
       const e = drag && (drag.moveEvent || drag.startEvent);
       AUTOSCROLL_CLIENT_RECT.width = e ? 50 : 0;
       AUTOSCROLL_CLIENT_RECT.height = e ? 50 : 0;
@@ -91,7 +91,9 @@ class DraggableAutoScrollProxy<S extends Sensor> implements AutoScrollItem {
     const position = this._position;
     const { getPosition } = this._getSettings();
     if (typeof getPosition === 'function') {
-      Object.assign(position, getPosition(this._draggable));
+      const source = getPosition(this._draggable);
+      position.x = source.x;
+      position.y = source.y;
     } else {
       position.x = 0;
       position.y = 0;
@@ -103,7 +105,7 @@ class DraggableAutoScrollProxy<S extends Sensor> implements AutoScrollItem {
     const rect = this._clientRect;
     const { getClientRect } = this._getSettings();
     if (typeof getClientRect === 'function') {
-      Object.assign(rect, getClientRect(this._draggable));
+      createRect(getClientRect(this._draggable), rect);
     } else {
       rect.width = 0;
       rect.height = 0;

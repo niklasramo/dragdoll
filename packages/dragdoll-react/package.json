@@ -1,6 +1,6 @@
 {
   "name": "dragdoll-react",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "React wrapper for DragDoll drag-and-drop system.",
   "keywords": [
     "drag",
@@ -59,7 +59,7 @@
     "ts:check": "tsc --noEmit"
   },
   "peerDependencies": {
-    "dragdoll": "^1.0.0",
+    "dragdoll": "^2.0.0",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0"
   }

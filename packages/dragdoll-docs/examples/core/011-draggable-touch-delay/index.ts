@@ -1,18 +1,19 @@
 import {
-  createTouchDelayPredicate,
+  createDefaultStartPredicate,
   Draggable,
-  DraggableModifier,
+  KeyboardMotionSensor,
   PointerSensor,
-  startOffsetModifier,
 } from 'dragdoll';
 
 const element = document.querySelector('.draggable') as HTMLElement;
 const pointerSensor = new PointerSensor(element);
 
-new Draggable<PointerSensor>([pointerSensor], {
+const keyboardSensor = new KeyboardMotionSensor(element);
+
+new Draggable([pointerSensor, keyboardSensor], {
   elements: () => [element],
-  startPredicate: createTouchDelayPredicate({ touchDelay: 1000 }),
-  positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
+  // Require a one-second hold on touchscreens.
+  startPredicate: createDefaultStartPredicate({ touchStartDelay: 1000 }),
   onStart: () => {
     element.classList.add('dragging');
   },

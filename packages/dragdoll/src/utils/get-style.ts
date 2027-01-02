@@ -6,7 +6,7 @@ export function getStyle(element: Element) {
   let styleDeclaration = STYLE_DECLARATION_CACHE.get(element)?.deref();
 
   if (!styleDeclaration) {
-    styleDeclaration = window.getComputedStyle(element, null);
+    styleDeclaration = element.ownerDocument.defaultView!.getComputedStyle(element, null);
     STYLE_DECLARATION_CACHE.set(element, new WeakRef(styleDeclaration));
   }
 

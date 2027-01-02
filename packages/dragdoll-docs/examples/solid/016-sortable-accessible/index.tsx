@@ -1,6 +1,6 @@
 /** @jsxImportSource solid-js */
 
-// Sortable list with pointer drag and keyboard reorder.
+// Sortable list with drag, move buttons and keyboard reorder.
 //
 // Pointer: drag items via mouse/touch. A DragPreview proxy
 // follows the pointer while the original stays in-flow as a
@@ -13,10 +13,11 @@
 // drag. DOM order only changes on drop.
 
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
+  createDefaultStartPredicate,
   DndObserver,
-  DraggableModifier,
+  type DraggableModifier,
   Droppable,
   PointerSensor,
   startOffsetModifier,
@@ -38,7 +39,9 @@ import { render } from 'solid-js/web';
 // ---------
 
 const ITEM_COUNT = 100;
-const POINTER_START_THRESHOLD_SQ = 8 * 8;
+
+// Shared, stateless default start predicate reused by every item's sensor.
+const pointerStartPredicate = createDefaultStartPredicate<PointerSensor>();
 const SWAP_ANIM_DURATION = 150;
 const DROP_ANIM_DURATION = 150;
 const CANCEL_ANIM_DURATION = 200;
@@ -71,12 +74,6 @@ interface A11yDragState {
 // Utilities
 // ---------
 
-function isAboveThreshold(x: number, y: number, sx: number, sy: number, thSq: number): boolean {
-  const dx = x - sx;
-  const dy = y - sy;
-  return dx * dx + dy * dy >= thSq;
-}
-
 const detector = (ctx: DndObserver<AdvancedCollisionData>) => new AdvancedCollisionDetector(ctx);
 
 // ---
@@ -106,6 +103,7 @@ function App() {
     })),
   );
 
+  const itemsById = new Map(items().map((item) => [item.id, item]));
   let itemHeight = 0;
   let itemStride = 0;
   let listOffsetTop = 0;
@@ -114,6 +112,7 @@ function App() {
   let cachedListRect: DOMRect | null = null;
   let lastSwapFromIdx = -1;
 
+  let pressedSensor: PointerSensor | null = null;
   const [pointerDrag, setPointerDrag] = createSignal<PointerDragState | null>(null);
   const [a11yDrag, setA11yDrag] = createSignal<A11yDragState | null>(null);
   const [draggingId, setDraggingId] = createSignal<string | null>(null);
@@ -128,11 +127,10 @@ function App() {
     const el0 = itemElements.get(its[0].id);
     const el1 = itemElements.get(its[1].id);
     if (!el0 || !el1 || !listEl) return;
-    const r0 = el0.getBoundingClientRect();
-    const r1 = el1.getBoundingClientRect();
-    itemHeight = r0.height;
-    itemStride = r1.top - r0.top;
-    listOffsetTop = r0.top - listEl.getBoundingClientRect().top;
+    // Layout offsets stay stable while rows animate back after a cancellation.
+    itemHeight = el0.offsetHeight;
+    listOffsetTop = el0.offsetTop;
+    itemStride = el1.offsetTop - listOffsetTop;
   }
 
   function invalidateCache() {
@@ -199,29 +197,31 @@ function App() {
     }
   }
 
-  function commitOrder() {
-    if (!virtualOrder) return;
+  function commitOrder(order = virtualOrder) {
+    if (!order) return;
 
-    const its = items();
-    const next = virtualOrder.map((di) => ({
-      ...its[di],
-      domIndex: 0,
-    }));
-    for (let i = 0; i < next.length; i++) {
-      next[i].domIndex = i;
-    }
+    // Preserve item identity so Solid moves existing rows and their sensors.
+    const current = items();
+    const next = order.map((index) => current[index]);
+    for (let i = 0; i < next.length; i++) next[i].domIndex = i;
 
     virtualOrder = null;
     virtualIndexOf = null;
     clearTransforms();
     setItems(next);
+  }
 
-    // Rebuild the element→item map after reorder.
-    itemsByElement.clear();
-    for (const it of next) {
-      const el = itemElements.get(it.id);
-      if (el) itemsByElement.set(el, it);
-    }
+  function moveItem(item: ItemData, step: number) {
+    const from = item.domIndex;
+    const to = from + step;
+    const current = items();
+    if (pressedSensor?.drag || pointerDrag() || a11yDrag() || !current[to]) return;
+    const order = current.map((it) => it.domIndex);
+    order[from] = to;
+    order[to] = from;
+    commitOrder(order);
+    itemElements.get(item.id)?.querySelector('a')?.focus();
+    announce(`${item.label}, position ${to + 1} of ${current.length}.`);
   }
 
   function clearTransforms() {
@@ -268,8 +268,7 @@ function App() {
       if (!d || !virtualOrder || !virtualIndexOf) return;
 
       const obs = obsRef;
-      const its = items();
-      const draggedItem = its.find((it) => it.id === d.itemId);
+      const draggedItem = itemsById.get(d.itemId);
       if (!draggedItem) return;
 
       for (const c of collisions) {
@@ -281,7 +280,7 @@ function App() {
         const tid = (drop as Droppable).data.itemId as string;
         if (tid === d.itemId) continue;
 
-        const target = its.find((it) => it.id === tid);
+        const target = itemsById.get(tid);
         if (!target) continue;
 
         const cur = vIdx(draggedItem.domIndex);
@@ -323,7 +322,7 @@ function App() {
 
   function a11yStart(itemId: string) {
     const its = items();
-    const item = its.find((it) => it.id === itemId);
+    const item = itemsById.get(itemId);
     if (!item) return;
 
     initVirtual();
@@ -365,8 +364,7 @@ function App() {
       window.scrollBy(0, bot + gap - window.innerHeight);
     }
 
-    const its = items();
-    const item = its.find((it) => it.id === d.itemId);
+    const item = itemsById.get(d.itemId);
     announce(`${item?.label || ''}, position ` + `${ni + 1} of ${virtualOrder.length}.`);
   }
 
@@ -377,7 +375,7 @@ function App() {
     setA11yDrag(null);
 
     const its = items();
-    const item = its.find((it) => it.id === d.itemId);
+    const item = itemsById.get(d.itemId);
 
     if (cancel) {
       animToZero(CANCEL_ANIM_DURATION);
@@ -424,12 +422,16 @@ function App() {
         return;
       }
 
-      if (e.shiftKey && (e.key === ' ' || e.key === 'Enter')) {
+      if (
+        e.target instanceof HTMLAnchorElement &&
+        e.shiftKey &&
+        (e.key === ' ' || e.key === 'Enter')
+      ) {
         const li = (e.target as Element).closest('.sortable-item') as HTMLLIElement | null;
         const item = li && itemsByElement.get(li);
         if (item) {
           e.preventDefault();
-          a11yStart(item.id);
+          if (!pressedSensor?.drag && !pointerDrag()) a11yStart(item.id);
         }
       }
     };
@@ -442,7 +444,7 @@ function App() {
   // SortableItem
   // ------------
 
-  function SortableItem(props: { item: ItemData }) {
+  function SortableItem(props: { item: ItemData; index: number }) {
     let liRef: HTMLLIElement | null = null;
 
     // Register element in shared maps.
@@ -499,29 +501,18 @@ function App() {
         dragPreview: true,
         dragPreviewContainer: dragContainer,
         dragPreviewExitTimeout: DRAG_PREVIEW_EXIT_TIMEOUT,
-        startPredicate: ({
-          event,
-        }: {
-          event: {
-            x: number;
-            y: number;
-            startX: number;
-            startY: number;
-          };
-        }) => {
-          if (a11yDrag()) return false;
-          return isAboveThreshold(
-            event.x,
-            event.y,
-            event.startX,
-            event.startY,
-            POINTER_START_THRESHOLD_SQ,
-          )
-            ? true
-            : undefined;
+        // The list has one order. Reserve it on press, before two long presses
+        // can start in the same frame. The sensor clears its drag on release or cancel.
+        startPredicate: (data: Parameters<typeof pointerStartPredicate>[0]) => {
+          if (pointerDrag() || a11yDrag()) return false;
+          if (pressedSensor?.drag && pressedSensor !== data.sensor) return false;
+          pressedSensor = data.sensor;
+          return pointerStartPredicate(data);
         },
+        // Overrides positionModifiers, so startOffsetModifier (a default
+        // modifier) must be re-included explicitly here.
         positionModifiers: [
-          startOffsetModifier as unknown as DraggableModifier<PointerSensor>,
+          startOffsetModifier,
           ((c) => {
             c.x = 0;
             return c;
@@ -595,6 +586,20 @@ function App() {
           >
             {props.item.label}
           </a>
+          <button
+            aria-label={`Move ${props.item.label} up`}
+            disabled={props.index === 0}
+            onClick={() => moveItem(props.item, -1)}
+          >
+            ↑
+          </button>
+          <button
+            aria-label={`Move ${props.item.label} down`}
+            disabled={props.index === ITEM_COUNT - 1}
+            onClick={() => moveItem(props.item, 1)}
+          >
+            ↓
+          </button>
         </li>
         <DragPreview draggable={draggable}>
           {({ sourceElement, exiting, done }) => {
@@ -687,7 +692,7 @@ function App() {
         aria-atomic="true"
       />
       <ul id="sortable-list" ref={(el) => (listEl = el)} role="list" aria-label="Sortable items">
-        <For each={items()}>{(item) => <SortableItem item={item} />}</For>
+        <For each={items()}>{(item, index) => <SortableItem item={item} index={index()} />}</For>
       </ul>
     </DndObserverContext.Provider>
   );

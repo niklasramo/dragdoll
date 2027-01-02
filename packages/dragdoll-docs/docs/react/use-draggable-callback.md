@@ -5,7 +5,8 @@ A React hook for attaching event listeners to a [`Draggable`](/draggable) instan
 ## Usage
 
 ```tsx
-import { useDraggable, useDraggableCallback } from 'dragdoll-react';
+import { useCallback, useMemo, useRef } from 'react';
+import { useDraggable, useDraggableCallback, usePointerSensor } from 'dragdoll-react';
 import { DraggableEventType } from 'dragdoll';
 
 function DraggableBox() {

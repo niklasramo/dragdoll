@@ -2,12 +2,17 @@ import type {
   KeyboardMotionSensorEvents,
   KeyboardMotionSensorSettings,
 } from 'dragdoll/sensors/keyboard-motion';
-import { KeyboardMotionSensor } from 'dragdoll/sensors/keyboard-motion';
+import {
+  KeyboardMotionSensor,
+  KeyboardMotionSensorDefaultSettings,
+} from 'dragdoll/sensors/keyboard-motion';
 import type { Accessor } from 'solid-js';
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { isServer } from 'solid-js/web';
+import { createElementRef } from '../utils/create-element-ref.js';
 import type { MaybeAccessor } from '../utils/maybe-accessor.js';
 import { resolveMaybeAccessor } from '../utils/maybe-accessor.js';
+import { resolveSensorSettings } from '../utils/resolve-sensor-settings.js';
 
 export function useKeyboardMotionSensor<
   E extends KeyboardMotionSensorEvents = KeyboardMotionSensorEvents,
@@ -48,8 +53,8 @@ export function useKeyboardMotionSensor<
 
   // Handle settings change.
   createEffect(() => {
-    const current = sensorRef;
-    if (current) current.updateSettings(resolvedSettings());
+    const next = resolvedSettings();
+    sensorRef?.updateSettings(resolveSensorSettings(KeyboardMotionSensorDefaultSettings, next));
   });
 
   // Handle explicit element change. Settings are read untracked
@@ -57,9 +62,9 @@ export function useKeyboardMotionSensor<
   // element.
   createEffect(() => {
     const explicitElement = resolvedElement();
+    onCleanup(destroySensor);
     if (explicitElement === undefined) return;
     createSensor(explicitElement);
-    onCleanup(destroySensor);
   });
 
   const setRef = (node: Element | null) => {
@@ -74,5 +79,5 @@ export function useKeyboardMotionSensor<
 
   onCleanup(destroySensor);
 
-  return [sensor, setRef] as const;
+  return [sensor, createElementRef(setRef)] as const;
 }

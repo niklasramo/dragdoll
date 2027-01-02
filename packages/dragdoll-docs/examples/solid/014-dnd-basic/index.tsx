@@ -1,4 +1,5 @@
 /** @jsxImportSource solid-js */
+import type { AnyDraggable, Droppable } from 'dragdoll';
 import {
   DndObserverContext,
   useDndObserver,
@@ -23,7 +24,8 @@ function DraggableCard() {
   // Settings object is created once (Solid components don't re-run).
   const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
-    startPredicate: () => !element?.classList.contains('dragging'),
+    // Each card has its own sensor and can move independently of the others.
+    startPredicate: () => true,
     onStart: () => {
       setZIndex(++currentZIndex);
     },
@@ -53,8 +55,8 @@ function DropZone() {
   // Each DropZone creates its own data object — stable since component runs once.
   const [_droppable, setDroppableRef] = useDroppable({
     data: {
-      overIds: new Set<number>(),
-      droppedIds: new Set<number>(),
+      over: new Set<AnyDraggable>(),
+      dropped: new Set<AnyDraggable>(),
     },
   });
 
@@ -64,54 +66,37 @@ function DropZone() {
 const DRAGGABLES = [0, 1, 2, 3];
 const DROPPABLES = [0, 1, 2, 3];
 
+// One card can highlight only its closest zone. Several cards can share a zone.
+const highlighted = new WeakMap<AnyDraggable, Droppable>();
+
+function highlight(card: AnyDraggable, zone?: Droppable, state: 'over' | 'dropped' = 'over') {
+  const previous = highlighted.get(card);
+  if (previous === zone && state === 'over') return;
+
+  if (previous) {
+    for (const name of ['over', 'dropped']) {
+      const cards = previous.data[name];
+      if (cards.delete(card) && cards.size === 0) {
+        previous.element?.classList.remove(`draggable-${name}`);
+      }
+    }
+    highlighted.delete(card);
+  }
+  if (zone) {
+    highlighted.set(card, zone);
+    zone.data[state].add(card);
+    zone.element?.classList.add(`draggable-${state}`);
+  }
+}
+
 function App() {
   const dndObserver = useDndObserver({
-    onStart: (data) => {
-      const { draggable, targets } = data;
-      targets.forEach((droppable) => {
-        droppable.data.droppedIds.delete(draggable.id);
-        if (droppable.data.droppedIds.size === 0) {
-          droppable.element?.classList.remove('draggable-dropped');
-        }
-      });
+    onStart: ({ draggable }) => highlight(draggable),
+    onCollide: ({ draggable, contacts }) => {
+      highlight(draggable, contacts.values().next().value);
     },
-
-    onCollide: (data) => {
-      const { draggable, contacts, removedContacts } = data;
-
-      removedContacts.forEach((target) => {
-        target.data.overIds.delete(draggable.id);
-        if (target.data.overIds.size === 0) {
-          target.element?.classList.remove('draggable-over');
-        }
-      });
-
-      let i = 0;
-      for (const droppable of contacts) {
-        if (i === 0) {
-          droppable.data.overIds.add(draggable.id);
-          droppable.element?.classList.add('draggable-over');
-        } else {
-          droppable.data.overIds.delete(draggable.id);
-          if (droppable.data.overIds.size === 0) {
-            droppable.element?.classList.remove('draggable-over');
-          }
-        }
-        ++i;
-      }
-    },
-
-    onEnd: (data) => {
-      const { draggable, contacts } = data;
-      for (const droppable of contacts) {
-        droppable.data.droppedIds.add(draggable.id);
-        droppable.element?.classList.add('draggable-dropped');
-        droppable.data.overIds.delete(draggable.id);
-        if (droppable.data.overIds.size === 0) {
-          droppable.element?.classList.remove('draggable-over');
-        }
-        return;
-      }
+    onEnd: ({ draggable, contacts, canceled }) => {
+      highlight(draggable, canceled ? undefined : contacts.values().next().value, 'dropped');
     },
   });
 

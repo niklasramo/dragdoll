@@ -1,4 +1,5 @@
 import type { Point, Writeable } from '../types.js';
+import { getActiveElement } from '../utils/shadow-dom.js';
 import {
   BaseSensor,
   BaseSensorCancelEvent,
@@ -57,7 +58,7 @@ export const KeyboardSensorDefaultSettings: KeyboardSensorSettings<any> = {
   cancelOnVisibilityChange: true,
   startPredicate: (e, sensor) => {
     if (sensor.element && (e.key === 'Enter' || e.key === ' ')) {
-      if (document.activeElement === sensor.element) {
+      if (getActiveElement(sensor.element) === sensor.element) {
         const { x, y } = sensor.element.getBoundingClientRect();
         return { x, y };
       }
@@ -127,6 +128,7 @@ export class KeyboardSensor<E extends KeyboardSensorEvents = KeyboardSensorEvent
   protected _cancelPredicate: KeyboardSensorPredicate<E>;
   protected _endPredicate: KeyboardSensorPredicate<E>;
   protected _eventData: any | null = null;
+  protected _document: Document;
 
   constructor(element: Element | null, options: Partial<KeyboardSensorSettings<E>> = {}) {
     super();
@@ -150,17 +152,18 @@ export class KeyboardSensor<E extends KeyboardSensorEvents = KeyboardSensorEvent
     this._movePredicate = movePredicate;
     this._cancelPredicate = cancelPredicate;
     this._endPredicate = endPredicate;
+    this._document = element?.ownerDocument ?? document;
 
     this._onKeyDown = this._onKeyDown.bind(this);
     this._internalCancel = this._internalCancel.bind(this);
     this._blurCancelHandler = this._blurCancelHandler.bind(this);
 
-    document.addEventListener('keydown', this._onKeyDown);
+    this._document.addEventListener('keydown', this._onKeyDown);
     if (cancelOnBlur) {
       element?.addEventListener('blur', this._blurCancelHandler);
     }
     if (cancelOnVisibilityChange) {
-      document.addEventListener('visibilitychange', this._internalCancel);
+      this._document.addEventListener('visibilitychange', this._internalCancel);
     }
   }
 
@@ -177,7 +180,7 @@ export class KeyboardSensor<E extends KeyboardSensorEvents = KeyboardSensorEvent
     // call to the next microtask, where we can check if the element is still
     // focused.
     queueMicrotask(() => {
-      if (document.activeElement !== this.element) {
+      if (!this.element || getActiveElement(this.element) !== this.element) {
         this.cancel();
       }
     });
@@ -247,6 +250,19 @@ export class KeyboardSensor<E extends KeyboardSensorEvents = KeyboardSensorEvent
       element?.addEventListener('blur', this._blurCancelHandler);
     }
 
+    const nextDocument = element?.ownerDocument ?? this._document;
+    if (nextDocument !== this._document) {
+      this._document.removeEventListener('keydown', this._onKeyDown);
+      if (this._cancelOnVisibilityChange) {
+        this._document.removeEventListener('visibilitychange', this._internalCancel);
+      }
+      nextDocument.addEventListener('keydown', this._onKeyDown);
+      if (this._cancelOnVisibilityChange) {
+        nextDocument.addEventListener('visibilitychange', this._internalCancel);
+      }
+      this._document = nextDocument;
+    }
+
     (this as Writeable<this>).element = element;
   }
 
@@ -287,9 +303,9 @@ export class KeyboardSensor<E extends KeyboardSensorEvents = KeyboardSensorEvent
     ) {
       this._cancelOnVisibilityChange = cancelOnVisibilityChange;
       if (cancelOnVisibilityChange) {
-        document.addEventListener('visibilitychange', this._internalCancel);
+        this._document.addEventListener('visibilitychange', this._internalCancel);
       } else {
-        document.removeEventListener('visibilitychange', this._internalCancel);
+        this._document.removeEventListener('visibilitychange', this._internalCancel);
       }
     }
 
@@ -313,12 +329,12 @@ export class KeyboardSensor<E extends KeyboardSensorEvents = KeyboardSensorEvent
   destroy() {
     if (this.isDestroyed) return;
     super.destroy();
-    document.removeEventListener('keydown', this._onKeyDown);
+    this._document.removeEventListener('keydown', this._onKeyDown);
     if (this._cancelOnBlur) {
       this.element?.removeEventListener('blur', this._blurCancelHandler);
     }
     if (this._cancelOnVisibilityChange) {
-      document.removeEventListener('visibilitychange', this._internalCancel);
+      this._document.removeEventListener('visibilitychange', this._internalCancel);
     }
   }
 }

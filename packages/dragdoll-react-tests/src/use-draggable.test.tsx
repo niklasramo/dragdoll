@@ -1,9 +1,10 @@
 import { DndObserver } from 'dragdoll/dnd-observer';
-import { Draggable } from 'dragdoll/draggable';
+import { type AnyDraggable, Draggable } from 'dragdoll/draggable';
 import { PointerSensor } from 'dragdoll/sensors/pointer';
-import { DndObserverContext, useDraggable } from 'dragdoll-react';
+import { DndObserverContext, useDraggable, useDragPreview } from 'dragdoll-react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from 'vitest-browser-react';
+import { createDragPreviewProxies } from '../../dragdoll-react/src/utils/create-drag-preview-proxies.js';
 import { createTestElement } from './utils/create-test-element.js';
 
 describe('useDraggable', () => {
@@ -136,7 +137,7 @@ describe('useDraggable', () => {
       cleanups.push(() => observer.destroy());
 
       const { result } = await renderHook(() => useDraggable([sensor]), {
-        wrapper: ({ children }) => (
+        wrapper: ({ children }: React.PropsWithChildren) => (
           <DndObserverContext.Provider value={observer}>{children}</DndObserverContext.Provider>
         ),
       });
@@ -155,7 +156,7 @@ describe('useDraggable', () => {
       const { result } = await renderHook(
         () => useDraggable([sensor], { dndObserver: explicitObserver }),
         {
-          wrapper: ({ children }) => (
+          wrapper: ({ children }: React.PropsWithChildren) => (
             <DndObserverContext.Provider value={contextObserver}>
               {children}
             </DndObserverContext.Provider>
@@ -281,5 +282,215 @@ describe('useDraggable', () => {
       expect(observer.draggables.has('id-2')).toBe(true);
       expect(result.current!.id).toBe('id-2');
     });
+  });
+
+  it('only updates subscribers of the selected draggable and switches keys immediately', async () => {
+    const owner = await renderHook(() =>
+      useDraggable([sensor], {
+        elements: () => [testEl],
+        dragPreview: true,
+        sensorProcessingMode: 'immediate',
+      }),
+    );
+    const other = new Draggable<PointerSensor>([]);
+    let renders = 0;
+    const subscriber = await renderHook(
+      ({ selected }) => {
+        renders++;
+        return useDragPreview(selected);
+      },
+      { initialProps: { selected: other as AnyDraggable | null } },
+    );
+    try {
+      const initial = renders;
+      await owner.act(() => {
+        testEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 31 }));
+      });
+      expect(renders).toBe(initial);
+      await subscriber.rerender({ selected: owner.result.current });
+      expect(subscriber.result.current?.draggable).toBe(owner.result.current);
+      await subscriber.rerender({ selected: null });
+      expect(subscriber.result.current).toBeNull();
+      const disconnected = renders;
+      await owner.act(() => sensor.cancel());
+      expect(renders).toBe(disconnected);
+    } finally {
+      await subscriber.unmount();
+      await owner.unmount();
+      other.destroy();
+    }
+  });
+
+  it.each(['active', 'exiting'])('removes an %s preview on destroy', async (phase) => {
+    const { result, act, unmount } = await renderHook(() => {
+      const draggable = useDraggable([sensor], {
+        elements: () => [testEl],
+        dragPreview: true,
+        dragPreviewExitTimeout: 5000,
+        sensorProcessingMode: 'immediate',
+      });
+      return useDragPreview(draggable);
+    });
+    try {
+      await act(() => {
+        testEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 31 }));
+      });
+      if (phase === 'exiting') await act(() => sensor.cancel());
+      const { draggable, proxies } = result.current!;
+      expect(proxies[0].isConnected).toBe(true);
+      await act(() => draggable.destroy());
+      expect(result.current).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(proxies[0].isConnected).toBe(false);
+    } finally {
+      await act(() => result.current?.done());
+      await unmount();
+    }
+  });
+
+  it('keeps the active preview when a previous exit completes', async () => {
+    const { result, act, unmount } = await renderHook(() => {
+      const draggable = useDraggable([sensor], {
+        elements: () => [testEl],
+        dragPreview: true,
+        dragPreviewExitTimeout: 500,
+        sensorProcessingMode: 'immediate',
+      });
+      return useDragPreview(draggable);
+    });
+    const press = () => {
+      testEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 31 }));
+    };
+    try {
+      await act(press);
+      await act(() => sensor.cancel());
+      const previous = result.current!;
+      expect(previous.exiting).toBe(true);
+      await act(press);
+      const active = result.current!;
+      expect(active.exiting).toBe(false);
+      await act(() => previous.done());
+      expect(result.current).toBe(active);
+    } finally {
+      await act(() => sensor.cancel());
+      await act(() => result.current?.done());
+      unmount();
+    }
+  });
+
+  describe('Shadow DOM drag preview', () => {
+    it('can retry after a preview container is connected', async () => {
+      const target = document.createElement('div');
+      const options = {
+        elements: () => [testEl],
+        dragPreview: true,
+        dragPreviewContainer: target,
+        sensorProcessingMode: 'immediate' as const,
+      };
+      const { result, unmount } = await renderHook(() => useDraggable([sensor], options));
+      const draggable = result.current!;
+      const press = () => sensor['_onStart'](new PointerEvent('pointerdown', { pointerId: 31 }));
+      expect(press).toThrow('Drag preview container is not connected.');
+      expect(draggable.drag).toBeNull();
+      sensor.cancel();
+
+      document.body.append(target);
+      target.style.display = 'none';
+      expect(press).toThrow('Drag offset container could not be resolved.');
+      expect(draggable.drag).toBeNull();
+      expect(document.querySelector('[data-drag-preview-proxy]')).toBeNull();
+      sensor.cancel();
+      target.style.display = 'block';
+      press();
+      const proxy = target.querySelector('[data-drag-preview-proxy]');
+      expect(proxy).not.toBeNull();
+      expect(testEl.parentNode).toBe(document.body);
+      sensor.cancel();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(proxy?.isConnected).toBe(false);
+      unmount();
+      target.remove();
+    });
+
+    it('should reject a cross-document target before inserting a proxy', () => {
+      const iframe = document.createElement('iframe');
+      document.body.append(iframe);
+
+      expect(() => createDragPreviewProxies([testEl], iframe.contentDocument!.body)).toThrow(
+        'Drag preview container must belong to the source element owner document.',
+      );
+      expect(testEl.parentElement!.querySelector('[data-drag-preview-proxy]')).toBe(null);
+
+      iframe.remove();
+    });
+
+    it.each([true, false])(
+      'keeps the source in place when preview starts at %s and settings change',
+      async (initialPreview) => {
+        const sourceHost = document.createElement('div');
+        const targetHost = document.createElement('div');
+        document.body.append(sourceHost, targetHost);
+        const sourceRoot = sourceHost.attachShadow({ mode: 'closed' });
+        const targetRoot = targetHost.attachShadow({ mode: 'closed' });
+        sourceRoot.append(testEl);
+        cleanups.push(() => {
+          sourceHost.remove();
+          targetHost.remove();
+        });
+
+        const { unmount, rerender } = await renderHook(
+          ({ dragPreview, capturePointer }) =>
+            useDraggable([sensor], {
+              elements: () => [testEl],
+              dragPreview,
+              capturePointer,
+              dragPreviewContainer: targetRoot,
+            }),
+          { initialProps: { dragPreview: initialPreview, capturePointer: true } },
+        );
+        await rerender({ dragPreview: true, capturePointer: false });
+
+        const pointerId = 501;
+        testEl.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            bubbles: true,
+            clientX: 10,
+            clientY: 10,
+            isPrimary: true,
+            pointerId,
+            pointerType: 'mouse',
+          }),
+        );
+        testEl.dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            clientX: 20,
+            clientY: 20,
+            isPrimary: true,
+            pointerId,
+            pointerType: 'mouse',
+          }),
+        );
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+
+        const proxy = targetRoot.querySelector<HTMLElement>('[data-drag-preview-proxy]');
+        expect(proxy?.parentNode).toBe(targetRoot);
+        expect(testEl.parentNode).toBe(sourceRoot);
+
+        window.dispatchEvent(
+          new PointerEvent('pointerup', {
+            bubbles: true,
+            clientX: 20,
+            clientY: 20,
+            isPrimary: true,
+            pointerId,
+            pointerType: 'mouse',
+          }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(proxy?.isConnected).toBe(false);
+        unmount();
+      },
+    );
   });
 });

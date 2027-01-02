@@ -47,28 +47,25 @@ render(() => <Card />, document.getElementById('root')!);
 ## Signature
 
 ```ts
-function useDraggable<
-  E extends readonly (Accessor<Sensor | null> | null)[],
-  S extends Sensor = SensorsOf<E>,
->(
+function useDraggable<E extends readonly (Accessor<Sensor | null> | null)[]>(
   sensors: E,
-  settings?: MaybeAccessor<UseDraggableSettings<S> | undefined>,
-): Accessor<Draggable<S> | null>;
+  settings?: MaybeAccessor<UseDraggableSettings<SensorsOf<E>> | undefined>,
+): Accessor<Draggable<SensorsOf<E>> | null>;
 ```
 
-`S` is inferred from the sensors array, so you typically don't need to pass it explicitly:
+The hook derives the sensor type `S` from the array using `SensorsOf<E>`. The settings must match that type.
 
 - A single sensor type (e.g. `[pointerSensor]`) narrows `S` to that concrete class.
 - Mixed sensor arrays (e.g. `[pointerSensor, keyboardSensor]`) widen `S` to a union of the passed sensor classes.
 - Empty arrays or all-`null` entries fall back to the default `Sensor`.
 
-Callbacks like `startPredicate` and modifiers like `positionModifiers` are typed against the inferred `S`, so `event.startX` (a `PointerSensor`-only field) is available without casts when the array contains only a pointer sensor.
+Callbacks like `startPredicate` and modifiers like `positionModifiers` are typed against the inferred `S`, so `event.pointerType` is available without casts when the array contains only a pointer sensor.
 
 ## Parameters
 
 ### sensors
 
-Array of sensor accessors (values returned from `usePointerSensor`, `useKeyboardSensor`, or `useKeyboardMotionSensor`). Each entry may also be a bare `null` or an `Accessor` that can resolve to `null` — the hook waits until at least one accessor yields a non-`null` sensor before creating the draggable. When the resolved sensor set changes, the draggable's sensors are updated in place; any in-progress drag is preserved.
+Pass the accessors returned by the sensor hooks. Entries may also be `null`. The hook creates a draggable when at least one sensor becomes available and destroys it when none remain. It updates the sensor list in place while the list stays nonempty. Removing the active sensor stops the current drag.
 
 ### settings
 
@@ -86,9 +83,7 @@ Option objects are diffed via a deep comparison; only real changes call `draggab
 type dragPreview = boolean | undefined;
 ```
 
-If true, generates a high-performance proxy element in `document.body` that receives all drag movements instead of your original elements. Your original elements stay perfectly in place.
-
-Use the [`<DragPreview>`](/solid/drag-preview) component to render dynamic visuals directly into the proxy element. By using proxies, you bypass Solid's DOM ownership constraints while preserving 60fps hardware-accelerated transforms.
+When enabled, DragDoll moves a proxy for each source element into the [preview container](#dragpreviewcontainer). The source elements stay in place. Changes to `dragPreview` or `elements` apply on the next drag. Use [`<DragPreview>`](/solid/drag-preview) to render the proxy content.
 
 - Optional.
 - Default is `undefined`.
@@ -96,15 +91,17 @@ Use the [`<DragPreview>`](/solid/drag-preview) component to render dynamic visua
 #### dragPreviewContainer
 
 ```ts
-type dragPreviewContainer = HTMLElement | (() => HTMLElement);
+type dragPreviewContainer = DragContainer | (() => DragContainer);
+
+type DragContainer = HTMLElement | ShadowRoot;
 ```
 
-The container element to reparent drag preview proxy elements into during drag. Only used when [`dragPreview`](#dragpreview) is `true`.
+The container to reparent drag preview proxy elements into during drag. Both regular elements and open or retained closed shadow roots are accepted. Only used when [`dragPreview`](#dragpreview) is `true`.
 
-This is useful when you need the proxy to live in a specific stacking context, shadow DOM, or iframe.
+This is useful when you need the proxy to live in a specific stacking context or shadow tree. The target must be connected and owned by the source element's document. The core must be able to resolve the proxy’s positioning origin. A container with `display: none` can prevent this. A rejected start removes temporary proxies before any preview content mounts. After the gesture ends, show, connect or replace the target and try again. Preview errors follow the same [reporting rules as drag containers](/draggable#container). See [Shadow DOM](/shadow-dom) for the styling and accessibility consequences of crossing a shadow boundary.
 
 - Optional.
-- Default is `document.body`.
+- Default is the source element's `ownerDocument.body`.
 
 #### dragPreviewExitTimeout
 
@@ -112,14 +109,16 @@ This is useful when you need the proxy to live in a specific stacking context, s
 type dragPreviewExitTimeout = number | undefined;
 ```
 
-If set to a positive number, enables exit animation for drag previews. When the drag ends, the proxy element stays alive in an "exiting" state instead of being removed immediately. The [`<DragPreview>`](/solid/drag-preview) render function receives `exiting: true` and a `done()` callback. Call `done()` when your animation finishes to remove the proxy.
+If set to a positive number, enables exit animation for drag previews. When the drag ends, the proxy element stays alive in an "exiting" state instead of being removed immediately. The [`<DragPreview>`](/solid/drag-preview) render function receives `exiting: true` and a `done()` callback. Call `done()` when all exit animations finish to clean up the preview. The callback is shared by all proxies for this drag.
 
-If `done()` is not called within this many milliseconds, the proxy is removed automatically as a safety fallback.
+The proxy is removed automatically when the timeout expires. Starting another preview for the same draggable finishes the previous exit immediately. A later call to the old `done()` has no effect.
+
+Destroying the draggable ends the preview immediately, even during an exit animation. The proxy nodes are removed on the next task.
 
 Only used when [`dragPreview`](#dragpreview) is `true`.
 
 - Optional.
-- Default is `undefined` (no exit animation, proxy removed immediately on drag end).
+- Default is `undefined` (no exit animation).
 
 #### id
 
@@ -127,7 +126,7 @@ Only used when [`dragPreview`](#dragpreview) is `true`.
 type id = DraggableId;
 ```
 
-The `id` is a unique identifier for the draggable that is assigned as the draggable's [`id`](/draggable#id-1) property.
+The `id` is a unique identifier for the draggable that is assigned as the draggable's [`id`](/draggable#id) property.
 
 > [!IMPORTANT]
 > The `Draggable` instance will be _automatically recreated_ when the `id` setting is explicitly provided and changed.
@@ -166,13 +165,14 @@ type startPredicate = (data: {
   draggable: Draggable<S>;
   sensor: S;
   event: S['_events_type']['start'] | S['_events_type']['move'];
+  predicateData: DraggablePredicateData;
 }) => boolean | undefined;
 ```
 
 Check the [`startPredicate`](/draggable#startpredicate) core docs for more info.
 
 - Optional.
-- Default is `() => true`.
+- Default is the predicate returned by [`createDefaultStartPredicate()`](/draggable-helpers#createdefaultstartpredicate).
 
 #### elements
 
@@ -188,7 +188,7 @@ A function that should return all the elements you want to move during the drag.
 In Solid, you can capture element references via `let` variables set through `ref` callbacks, and return them from within this function.
 
 > [!IMPORTANT]
-> The core [`Draggable`](/draggable) class will modify the elements' inline transform styles. Make sure you don't modify the elements' inline transform styles during the drag.
+> During a direct drag, let DragDoll control the element’s inline `transform`. When [`dragPreview`](#dragpreview) is enabled, DragDoll applies the transform to the proxy and leaves the original in place.
 
 Check the [`elements`](/draggable#elements) core docs for more info.
 
@@ -242,7 +242,7 @@ type computeClientRect = (data: {
 Check the [`computeClientRect`](/draggable#computeclientrect) core docs for more info.
 
 - Optional.
-- Default is `({ drag }) => drag.items[0].clientRect || null`.
+- Default is `({ drag }) => drag.items[0]?.clientRect ?? null`.
 
 #### positionModifiers
 
@@ -253,7 +253,7 @@ type positionModifiers = DraggableModifier<S>[];
 Check the [`positionModifiers`](/draggable#positionmodifiers) core docs for more info.
 
 - Optional.
-- Default is `[]`.
+- Default is `[startOffsetModifier]`.
 
 #### sensorProcessingMode
 
@@ -276,6 +276,18 @@ Check the [`dndGroups`](/draggable#dndgroups) core docs for more info.
 
 - Optional.
 - Default is `undefined` (no groups, meaning the draggable won't match any droppables that use Set-based matching).
+
+#### preventClickOnEnd
+
+See [`preventClickOnEnd`](/draggable#preventclickonend). The default suppresses the click after a committed pointer drag. Pass `false` or a callback to change that behavior.
+
+#### preventTextSelection
+
+See [`preventTextSelection`](/draggable#preventtextselection). The default locks text selection during a drag. Pass `false` to opt out.
+
+#### capturePointer
+
+See [`capturePointer`](/draggable#capturepointer). With Pointer Events, the default requests capture on the body of the first item's document. Pass `false` to disable capture or a callback to choose the target.
 
 #### onPrepareStart
 
@@ -356,17 +368,17 @@ Returns an accessor to the [`Draggable`](/draggable) instance, or `null` if ther
 ### UseDraggableSettings
 
 ```ts
-// Import
 import type { UseDraggableSettings } from 'dragdoll-solid';
+```
 
-// Interface
+```ts
 interface UseDraggableSettings<S extends Sensor = Sensor> extends Omit<
   Partial<DraggableOptions<S>>,
   'container'
 > {
   dndObserver?: DndObserver<any> | null;
   dragPreview?: boolean;
-  dragPreviewContainer?: HTMLElement | (() => HTMLElement);
+  dragPreviewContainer?: DragContainer | (() => DragContainer);
   dragPreviewExitTimeout?: number;
 }
 ```
@@ -376,19 +388,21 @@ Extends the core [`DraggableOptions`](/draggable#draggableoptions) with Solid-sp
 ### MaybeAccessor
 
 ```ts
-// Import
 import type { MaybeAccessor } from 'dragdoll-solid';
+```
 
-// Type
+```ts
 type MaybeAccessor<T> = T | Accessor<T>;
 ```
 
-A reactive input that may be either a plain value or a Solid [`Accessor`](https://docs.solidjs.com/concepts/signals) returning that value. Every hook in this package accepts its settings as a `MaybeAccessor<T>`, which means you can pass a static object for one-shot configuration or a function to opt into fine-grained reactivity.
+A reactive input that may be either a plain value or a Solid [`Accessor`](https://docs.solidjs.com/concepts/signals) returning that value. For `useDraggable`, pass a settings object for fixed options or an accessor that reads signals for reactive updates.
+
+The exported `MaybeAccessorValue<T>` type unwraps an accessor’s return type and leaves plain values unchanged.
 
 ## Notes
 
 - The draggable is destroyed automatically when the component is disposed.
-- Recreating sensors, changing the `id`, or swapping the observer triggers a new instance.
-- Option objects are diffed via a deep comparison; only real changes call `draggable.updateSettings`.
-- If no sensors are available, the draggable is removed until at least one sensor exists.
+- Changing `id` replaces the instance. Switching observers moves the existing registration.
+- Updating the sensor list keeps the instance while at least one sensor remains. Removing the active sensor ends its drag. Removing the last sensor destroys the instance.
+- Pass new values when changing settings. Mutating a previously supplied object in place can leave changes undetected.
 - SSR-safe: returns `() => null` on the server.

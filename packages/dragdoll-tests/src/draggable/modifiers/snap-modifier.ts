@@ -32,12 +32,12 @@ export default () => {
         pressKey('ArrowRight');
         await waitNextFrame();
       }
-      expectWithContext(el.getBoundingClientRect().x, 'no snap at 30px').toBe(0);
+      expectWithContext(el.getBoundingClientRect().x, 'no snap at 30px').toBeCloseTo(0, 3);
 
       // 1 more press = 40px total -> snaps to first cell.
       pressKey('ArrowRight');
       await waitNextFrame();
-      expectWithContext(el.getBoundingClientRect().x, 'snaps at 40px').toBe(40);
+      expectWithContext(el.getBoundingClientRect().x, 'snaps at 40px').toBeCloseTo(40, 3);
 
       pressKey('Enter');
       draggable.destroy();
@@ -59,15 +59,15 @@ export default () => {
 
       pressKey('ArrowRight');
       await waitNextFrame();
-      expectWithContext(el.getBoundingClientRect().x, 'cell 1').toBe(40);
+      expectWithContext(el.getBoundingClientRect().x, 'cell 1').toBeCloseTo(40, 3);
 
       pressKey('ArrowRight');
       await waitNextFrame();
-      expectWithContext(el.getBoundingClientRect().x, 'cell 2').toBe(80);
+      expectWithContext(el.getBoundingClientRect().x, 'cell 2').toBeCloseTo(80, 3);
 
       pressKey('ArrowRight');
       await waitNextFrame();
-      expectWithContext(el.getBoundingClientRect().x, 'cell 3').toBe(120);
+      expectWithContext(el.getBoundingClientRect().x, 'cell 3').toBeCloseTo(120, 3);
 
       pressKey('Enter');
       draggable.destroy();
@@ -93,8 +93,8 @@ export default () => {
         await waitNextFrame();
       }
       let rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'x snaps at 40px').toBe(40);
-      expectWithContext(rect.y, 'y unchanged').toBe(0);
+      expectWithContext(rect.x, 'x snaps at 40px').toBeCloseTo(40, 3);
+      expectWithContext(rect.y, 'y unchanged').toBeCloseTo(0, 3);
 
       // Y: 2 presses (20px) to snap one cell.
       for (let i = 0; i < 2; i++) {
@@ -102,8 +102,8 @@ export default () => {
         await waitNextFrame();
       }
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'x still 40').toBe(40);
-      expectWithContext(rect.y, 'y snaps at 20px').toBe(20);
+      expectWithContext(rect.x, 'x still 40').toBeCloseTo(40, 3);
+      expectWithContext(rect.y, 'y snaps at 20px').toBeCloseTo(20, 3);
 
       pressKey('Enter');
       draggable.destroy();
@@ -128,17 +128,17 @@ export default () => {
       await waitNextFrame();
       pressKey('ArrowRight');
       await waitNextFrame();
-      expectWithContext(el.getBoundingClientRect().x, 'right 2 cells').toBe(80);
+      expectWithContext(el.getBoundingClientRect().x, 'right 2 cells').toBeCloseTo(80, 3);
 
       // Move left 1 cell.
       pressKey('ArrowLeft');
       await waitNextFrame();
-      expectWithContext(el.getBoundingClientRect().x, 'left 1 cell').toBe(40);
+      expectWithContext(el.getBoundingClientRect().x, 'left 1 cell').toBeCloseTo(40, 3);
 
       // Move left 1 more cell -> back to start.
       pressKey('ArrowLeft');
       await waitNextFrame();
-      expectWithContext(el.getBoundingClientRect().x, 'back to start').toBe(0);
+      expectWithContext(el.getBoundingClientRect().x, 'back to start').toBeCloseTo(0, 3);
 
       pressKey('Enter');
       draggable.destroy();

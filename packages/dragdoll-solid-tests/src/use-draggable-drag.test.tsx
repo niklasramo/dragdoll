@@ -1,19 +1,19 @@
 import { Draggable, DraggableEventType } from 'dragdoll/draggable';
 import { PointerSensor } from 'dragdoll/sensors/pointer';
 import { useDraggableDrag } from 'dragdoll-solid';
-import { type Accessor, createRoot } from 'solid-js';
+import { type Accessor, createEffect, createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestElement } from './utils/create-test-element.js';
 import { flush } from './utils/flush.js';
 
-function emitDraggableEvent(draggable: Draggable, type: string, ...args: any[]) {
+function emitDraggableEvent(draggable: Draggable<PointerSensor>, type: string, ...args: any[]) {
   (draggable as any)._emitter.emit(type, ...args);
 }
 
 describe('useDraggableDrag', () => {
   let testEl: HTMLElement;
   let sensor: PointerSensor;
-  let draggable: Draggable;
+  let draggable: Draggable<PointerSensor>;
 
   beforeEach(() => {
     testEl = createTestElement();
@@ -25,6 +25,24 @@ describe('useDraggableDrag', () => {
     draggable.destroy();
     sensor.destroy();
     testEl.remove();
+  });
+
+  it.each([true, false])('tracks movement when trackMove is %s', (trackMove) => {
+    draggable.updateSettings({ sensorProcessingMode: 'immediate' });
+    const positions: number[] = [];
+    const dispose = createRoot((dispose) => {
+      const drag = useDraggableDrag(draggable, trackMove);
+      createEffect(() => {
+        const current = drag();
+        if (current) positions.push(current.moveEvent.x);
+      });
+      return dispose;
+    });
+    testEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: 5 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 25 }));
+    sensor.cancel();
+    dispose();
+    expect(positions).toEqual(trackMove ? [5, 25] : [5]);
   });
 
   it('should return null when not dragging', async () => {

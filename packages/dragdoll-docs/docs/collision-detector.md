@@ -9,7 +9,8 @@ For more advanced collision detection, you can extend the `CollisionDetector` cl
 ## Example
 
 ```ts
-import { CollisionDetector } from 'dragdoll/dnd-observer/collision-detector';
+import type { AnyDraggable, Droppable } from 'dragdoll';
+import { type CollisionData, CollisionDetector } from 'dragdoll/dnd-observer/collision-detector';
 import { DndObserver } from 'dragdoll/dnd-observer';
 
 interface CustomCollisionData extends CollisionData {
@@ -19,13 +20,17 @@ interface CustomCollisionData extends CollisionData {
 
 // Extend CollisionDetector and override the necessary protected hooks.
 class CustomCollisionDetector extends CollisionDetector<CustomCollisionData> {
-  protected override _checkCollision(draggable, droppable, data) {
+  protected override _checkCollision(
+    draggable: AnyDraggable,
+    droppable: Droppable,
+    data: CustomCollisionData,
+  ) {
     // Custom collision logic...
     // Return the data object if there's a collision, null otherwise.
     return super._checkCollision(draggable, droppable, data);
   }
 
-  protected override _sortCollisions(_draggable, collisions) {
+  protected override _sortCollisions(_draggable: AnyDraggable, collisions: CustomCollisionData[]) {
     // Optional: customize sorting
     return super._sortCollisions(_draggable, collisions);
   }
@@ -44,7 +49,7 @@ class CustomCollisionDetector extends CollisionDetector<CustomCollisionData> {
 }
 
 // Provide a factory that returns your detector instance.
-const dndObserver = new DndObserver({
+const dndObserver = new DndObserver<CustomCollisionData>({
   collisionDetector: (ctx) => new CustomCollisionDetector(ctx),
 });
 ```
@@ -52,8 +57,8 @@ const dndObserver = new DndObserver({
 ## Class
 
 ```ts
-class CollisionDetector<T extends CollisionData = CollisionData> {
-  constructor(dndObserver: DndObserver<T>) {}
+declare class CollisionDetector<T extends CollisionData = CollisionData> {
+  constructor(dndObserver: DndObserver<T>);
 }
 ```
 
@@ -82,6 +87,10 @@ type detectCollisions = (
 
 Detects collisions between a draggable and a map of droppable targets. Populates the provided `collisions` array in-place with `CollisionData` objects. Each draggable is assigned an _arena_ of `CollisionData` objects to reuse between detections. That arena of collision data objects is automatically freed up for reuse when the draggable stops dragging (`DndObserver` calls the `_removeCollisionDataArena` method at the end of the drag operation).
 
+The default detector reads rectangles through `draggable.getClientRect()` and `droppable.getClientRect()`. In the standard pipeline these are cache-backed queries, not DOM measurements: Draggable advances its drag-item rectangle arithmetically before collision detection, while each Droppable returns the rectangle last stored by `updateClientRect()`. The detector may query the draggable rectangle while checking individual targets, but the default getter returns the same cached object and does not trigger layout.
+
+If you provide a custom Draggable `computeClientRect`, keep it equally cheap by returning cached or precomputed data. Do not perform a layout read such as `getBoundingClientRect()` from that callback.
+
 ### destroy
 
 ```ts
@@ -108,7 +117,7 @@ Checks if a collision exists between a draggable and a droppable. Should return 
 type _sortCollisions = (draggable: AnyDraggable, collisions: T[]) => T[];
 ```
 
-Sorts the collisions from the most relevant to the least relevant. Should return the sorted array. The default implementation sorts by intersection score descending, then by droppable size descending.
+Sorts the collisions from the most relevant to the least relevant. Sort the supplied array in place and return it. The detector ignores a replacement array. The default implementation sorts by descending intersection score. When scores tie, smaller droppables come first.
 
 ### \_createCollisionData
 
@@ -124,7 +133,7 @@ Creates a new collision data object. Should return a new `CollisionData` object.
 type _getCollisionDataArena = (draggable: AnyDraggable) => ObjectArena<T>;
 ```
 
-Allocates the collision data arena for a draggable. The arena is used to store the collision data objects for the draggable.
+Returns the active draggable’s collision data arena, allocating or reusing one on first use. `ObjectArena` is internal to DragDoll. The arena is used to store the collision data objects for the draggable.
 
 ### \_removeCollisionDataArena
 
@@ -143,17 +152,17 @@ The CollisionDetector class provides the following extensibility hooks for subcl
 - `_sortCollisions(draggable, collisions): T[]`
   - Sort by score descending, then droppable size (ascending) as a tiebreaker.
 - `_createCollisionData(): T`
-  - Create a pooled data object. Override to extend [`CollisionData`](#collisiondata-interface).
+  - Create a pooled data object. Override to extend [`CollisionData`](#collisiondata).
 
 ## Types
 
 ### CollisionData
 
 ```ts
-// Import
 import type { CollisionData } from 'dragdoll/dnd-observer/collision-detector';
+```
 
-// Interface
+```ts
 interface CollisionData {
   // The droppable's unique ID (droppable.id)
   droppableId: DroppableId;
@@ -163,7 +172,7 @@ interface CollisionData {
   draggableRect: { x: number; y: number; width: number; height: number };
   // The intersection rect between draggable and droppable
   intersectionRect: { x: number; y: number; width: number; height: number };
-  // Collision score (higher = better match)
+  // Percentage of the maximum possible overlap for these two rectangles.
   intersectionScore: number;
 }
 ```

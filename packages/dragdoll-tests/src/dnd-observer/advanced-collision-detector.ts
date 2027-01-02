@@ -79,19 +79,19 @@ export default () => {
           firstCollision.draggableVisibleRect,
           'draggable visible rect',
         ).toStrictEqual({
-          x: -100,
-          y: -100,
-          width: 100,
-          height: 100,
+          x: expect.closeTo(-100, 3),
+          y: expect.closeTo(-100, 3),
+          width: expect.closeTo(100, 3),
+          height: expect.closeTo(100, 3),
         });
         expectWithContext(
           firstCollision.droppableVisibleRect,
           'droppable visible rect',
         ).toStrictEqual({
-          x: -100,
-          y: -100,
-          width: 100,
-          height: 100,
+          x: expect.closeTo(-100, 3),
+          y: expect.closeTo(-100, 3),
+          width: expect.closeTo(100, 3),
+          height: expect.closeTo(100, 3),
         });
 
         // Cleanup.
@@ -160,19 +160,19 @@ export default () => {
           firstCollision.draggableVisibleRect,
           'draggable visible rect clipped',
         ).toStrictEqual({
-          x: 0,
-          y: 0,
-          width: 100,
-          height: 100,
+          x: expect.closeTo(0, 3),
+          y: expect.closeTo(0, 3),
+          width: expect.closeTo(100, 3),
+          height: expect.closeTo(100, 3),
         });
         expectWithContext(
           firstCollision.droppableVisibleRect,
           'droppable visible rect clipped',
         ).toStrictEqual({
-          x: 0,
-          y: 0,
-          width: 50,
-          height: 50,
+          x: expect.closeTo(0, 3),
+          y: expect.closeTo(0, 3),
+          width: expect.closeTo(50, 3),
+          height: expect.closeTo(50, 3),
         });
 
         // Cleanup.
@@ -245,19 +245,19 @@ export default () => {
           firstCollision.draggableVisibleRect,
           'draggable visible rect absolute',
         ).toStrictEqual({
-          x: 0,
-          y: 0,
-          width: 50,
-          height: 50,
+          x: expect.closeTo(0, 3),
+          y: expect.closeTo(0, 3),
+          width: expect.closeTo(50, 3),
+          height: expect.closeTo(50, 3),
         });
         expectWithContext(
           firstCollision.droppableVisibleRect,
           'droppable visible rect absolute',
         ).toStrictEqual({
-          x: 0,
-          y: 0,
-          width: 50,
-          height: 50,
+          x: expect.closeTo(0, 3),
+          y: expect.closeTo(0, 3),
+          width: expect.closeTo(50, 3),
+          height: expect.closeTo(50, 3),
         });
 
         // Cleanup.

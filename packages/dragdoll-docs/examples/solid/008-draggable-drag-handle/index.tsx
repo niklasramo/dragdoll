@@ -3,31 +3,23 @@ import { PointerSensor } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-solid';
-import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 
-function DraggableCard() {
+function App() {
   let element: HTMLDivElement | null = null;
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
-  const [sensorType, setSensorType] = createSignal<'pointer' | 'keyboard' | null>(null);
 
-  const draggableSettings: UseDraggableSettings = {
+  const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
-    onStart: (drag) => {
-      setSensorType(drag.sensor instanceof PointerSensor ? 'pointer' : 'keyboard');
-    },
-    onEnd: () => {
-      setSensorType(null);
-    },
-  };
-
-  const draggable = useDraggable([pointerSensor, keyboardSensor], draggableSettings);
+    // The handle has touch-action: none, so dragging can start immediately.
+    startPredicate: () => true,
+  });
   const drag = useDraggableDrag(draggable);
+  const input = () => (drag()?.sensor instanceof PointerSensor ? 'pointer' : 'keyboard');
 
   const setElementRef = (node: HTMLDivElement) => {
     element = node;
@@ -37,7 +29,7 @@ function DraggableCard() {
   return (
     <div
       ref={setElementRef}
-      class={`card draggable ${drag() ? 'dragging' : ''} ${drag() && sensorType() ? `${sensorType()}-dragging` : ''}`}
+      class={drag() ? `card draggable dragging ${input()}-dragging` : 'card draggable'}
       tabIndex={0}
     >
       <div ref={setPointerSensorRef} class="handle">
@@ -49,13 +41,4 @@ function DraggableCard() {
   );
 }
 
-function App() {
-  return <DraggableCard />;
-}
-
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Failed to find the root element');
-}
-
-render(() => <App />, root);
+render(() => <App />, document.getElementById('root')!);

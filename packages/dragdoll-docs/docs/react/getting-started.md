@@ -1,23 +1,23 @@
 # Getting Started
 
-`dragdoll-react` is distributed as ES modules via subpath exports. Each module has its own entry point so you can import only what you need. That being said, _everything_ is also exported via the root `dragdoll-react` module to provide a bit better developer experience.
+`dragdoll-react` ships as ES modules. Import the public API from `dragdoll-react` or use the subpaths shown in the reference.
 
 ## Installation
 
 ```bash
-npm install dragdoll-react
+npm install dragdoll-react@2
 ```
 
 With peer dependencies:
 
 ```bash
-npm install dragdoll-react dragdoll eventti tikki mezr react react-dom
+npm install dragdoll-react@2 dragdoll@2 eventti@^4.1.0 tikki@^4.0.0 react react-dom
 ```
 
 ## Peer Dependencies
 
-- [`dragdoll`](https://github.com/niklasramo/dragdoll) (^1.0.0)
-  - Core library for drag and drop functionality. Brings its own peer dependencies ([`eventti`](https://github.com/niklasramo/eventti), [`tikki`](https://github.com/niklasramo/tikki), [`mezr`](https://github.com/niklasramo/mezr)) that you will also need to install.
+- [`dragdoll`](https://github.com/niklasramo/dragdoll) (^2.0.0)
+  - Core library for drag and drop functionality. See the [core peer dependencies](/getting-started#peer-dependencies) for compatible `eventti` and `tikki` versions.
 - [`react`](https://github.com/facebook/react) (>=18.0.0)
 - [`react-dom`](https://github.com/facebook/react) (>=18.0.0)
 
@@ -60,3 +60,9 @@ function DraggableRedBox() {
   );
 }
 ```
+
+## Callback Errors
+
+`dragdoll-react` does not add an error boundary around callbacks. Follow the core [callback error contract](/getting-started#callback-errors): callbacks must return successfully for lifecycle and cleanup guarantees to apply.
+
+Guidance that callbacks need no special handling refers only to React memoization and reference management, not error handling.

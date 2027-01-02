@@ -7,6 +7,7 @@ import {
   KeyboardMotionSensorDefaultSettings,
 } from 'dragdoll/sensors/keyboard-motion';
 import { useRef, useState } from 'react';
+import { getSensorSettingsChanges } from '../utils/get-sensor-settings-changes.js';
 import { useCallbackStable } from './use-callback-stable.js';
 import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect.js';
 import { useMemoStable } from './use-memo-stable.js';
@@ -32,8 +33,9 @@ export function useKeyboardMotionSensor<
 
   const sensorRef = useRef<KeyboardMotionSensor<E> | null>(sensor);
 
-  const settingsRef = useRef(settings as Partial<KeyboardMotionSensorSettings<E>> | undefined);
-  settingsRef.current = settings as Partial<KeyboardMotionSensorSettings<E>> | undefined;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const appliedSettingsRef = useRef(settings);
 
   useSensorCallback(sensor, 'start', onStart);
   useSensorCallback(sensor, 'move', onMove);
@@ -52,6 +54,7 @@ export function useKeyboardMotionSensor<
     }
 
     const newSensor = new KeyboardMotionSensor<E>(node, settingsRef.current);
+    appliedSettingsRef.current = settingsRef.current;
     sensorRef.current = newSensor;
     setSensor(newSensor);
   }, []);
@@ -93,27 +96,18 @@ export function useKeyboardMotionSensor<
     return destroySensor;
   }, [element, createSensor, destroySensor]);
 
-  // Handle settings change.
+  // Apply only changes since construction or the last settings update.
   useIsomorphicLayoutEffect(() => {
-    if (!sensor) return;
-
-    sensor.updateSettings({
-      startKeys: settings?.startKeys ?? KeyboardMotionSensorDefaultSettings.startKeys,
-      moveLeftKeys: settings?.moveLeftKeys ?? KeyboardMotionSensorDefaultSettings.moveLeftKeys,
-      moveRightKeys: settings?.moveRightKeys ?? KeyboardMotionSensorDefaultSettings.moveRightKeys,
-      moveUpKeys: settings?.moveUpKeys ?? KeyboardMotionSensorDefaultSettings.moveUpKeys,
-      moveDownKeys: settings?.moveDownKeys ?? KeyboardMotionSensorDefaultSettings.moveDownKeys,
-      cancelKeys: settings?.cancelKeys ?? KeyboardMotionSensorDefaultSettings.cancelKeys,
-      endKeys: settings?.endKeys ?? KeyboardMotionSensorDefaultSettings.endKeys,
-      cancelOnBlur: settings?.cancelOnBlur ?? KeyboardMotionSensorDefaultSettings.cancelOnBlur,
-      cancelOnVisibilityChange:
-        settings?.cancelOnVisibilityChange ??
-        KeyboardMotionSensorDefaultSettings.cancelOnVisibilityChange,
-      computeSpeed: settings?.computeSpeed ?? KeyboardMotionSensorDefaultSettings.computeSpeed,
-      startPredicate:
-        settings?.startPredicate ?? KeyboardMotionSensorDefaultSettings.startPredicate,
-    });
-  }, [sensor, settings]);
+    const current = sensorRef.current;
+    if (!current) return;
+    const changes = getSensorSettingsChanges(
+      KeyboardMotionSensorDefaultSettings,
+      appliedSettingsRef.current,
+      settings,
+    );
+    appliedSettingsRef.current = settings;
+    if (changes) current.updateSettings(changes);
+  }, [settings]);
 
   return useMemoStable(() => {
     return [sensor, setRef] as const;

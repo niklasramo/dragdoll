@@ -14,10 +14,12 @@ You can store temporary state data, which exists only for the duration of the dr
 
 The position change data object can be mutated directly so you don't have to create a new return data object for each modifier. But you _can_ also create a new object if you prefer, either way will work.
 
+A custom list replaces the defaults. Put [`startOffsetModifier`](/draggable-start-offset-modifier) first so the remaining modifiers see movement that occurred before the drag started. For example, an axis lock can keep the first 8 px of horizontal movement when a button crosses its 5 px threshold. Omit it when your modifier supplies its own starting position, such as centering the item under the pointer.
+
 ## Example
 
 ```ts
-import { Draggable } from 'dragdoll/draggable';
+import { Draggable, startOffsetModifier } from 'dragdoll';
 import { PointerSensor } from 'dragdoll/sensors/pointer';
 import { KeyboardSensor } from 'dragdoll/sensors/keyboard';
 
@@ -27,15 +29,13 @@ const keyboardSensor = new KeyboardSensor(element);
 const draggable = new Draggable([pointerSensor, keyboardSensor], {
   elements: () => [element],
   positionModifiers: [
-    // First modifier, which resets the
-    // x-axis change to allow only y-axis
-    // change.
+    startOffsetModifier,
+    // Allow only vertical movement.
     (change) => {
       change.x = 0;
       return change;
     },
-    // Second modifier, which inverts
-    // y-axis change.
+    // Invert the vertical movement.
     (change) => {
       change.y *= -1;
       return change;
@@ -47,10 +47,10 @@ const draggable = new Draggable([pointerSensor, keyboardSensor], {
 ## Syntax
 
 ```ts
-// Import
 import type { DraggableModifier } from 'dragdoll/draggable';
+```
 
-// Type
+```ts
 type DraggableModifier<S extends Sensor> = (
   change: { x: number; y: number },
   data: DraggableModifierData<S>,

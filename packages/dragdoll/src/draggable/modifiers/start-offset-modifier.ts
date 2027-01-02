@@ -1,5 +1,6 @@
 import type { Sensor, SensorEvents } from '../../sensors/sensor.js';
-import type { DraggableModifier } from '../draggable.js';
+import type { Point } from '../../types.js';
+import type { DraggableModifierData } from '../draggable.js';
 
 export interface StartOffsetSensorEvents extends SensorEvents {
   start: SensorEvents['start'] & { startX?: number; startY?: number };
@@ -13,17 +14,20 @@ export interface StartOffsetSensor extends Sensor<StartOffsetSensorEvents> {
   } | null;
 }
 
-export const startOffsetModifier: DraggableModifier<StartOffsetSensor> = (
-  change,
-  { phase, drag },
-) => {
+// Keep the concrete sensor type when composing modifiers.
+export const startOffsetModifier = <S extends Sensor>(
+  change: Point,
+  { phase, drag }: DraggableModifierData<S>,
+): Point => {
   if (phase === 'start') {
-    const startX = drag.sensor.drag?.startX ?? drag.startEvent.startX;
-    const startY = drag.sensor.drag?.startY ?? drag.startEvent.startY;
+    const sensorDrag = (drag.sensor as StartOffsetSensor).drag;
+    const startEvent = drag.startEvent as StartOffsetSensorEvents['start'];
+    const startX = sensorDrag?.startX ?? startEvent.startX;
+    const startY = sensorDrag?.startY ?? startEvent.startY;
 
     if (startX !== undefined && startY !== undefined) {
-      change.x += drag.startEvent.x - startX;
-      change.y += drag.startEvent.y - startY;
+      change.x += startEvent.x - startX;
+      change.y += startEvent.y - startY;
     }
   }
   return change;

@@ -1,3 +1,4 @@
+import type { AnyDraggable, Droppable } from 'dragdoll';
 import {
   DndObserverContext,
   useDndObserver,
@@ -7,15 +8,15 @@ import {
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { memo, RefObject, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const DraggableCardMemo = memo(function DraggableCard({
   zIndexRef,
 }: {
-  zIndexRef: RefObject<number>;
+  zIndexRef: { current: number };
 }) {
-  const elementRef = useRef<HTMLDivElement>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [zIndex, setZIndex] = useState(1);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
@@ -23,7 +24,8 @@ const DraggableCardMemo = memo(function DraggableCard({
   const draggableSettings = useMemo(
     () => ({
       elements: () => (elementRef.current ? [elementRef.current] : []),
-      startPredicate: () => !elementRef.current?.classList.contains('dragging'),
+      // Each card has its own sensor and can move independently of the others.
+      startPredicate: () => true,
       onStart: () => {
         setZIndex(++zIndexRef.current);
       },
@@ -62,8 +64,8 @@ const DropZoneMemo = memo(function DropZone() {
   const droppableSettings = useMemo(
     () => ({
       data: {
-        overIds: new Set<number>(),
-        droppedIds: new Set<number>(),
+        over: new Set<AnyDraggable>(),
+        dropped: new Set<AnyDraggable>(),
       },
     }),
     [],
@@ -74,70 +76,38 @@ const DropZoneMemo = memo(function DropZone() {
   return <div ref={setDroppableElementRef} className="droppable" />;
 });
 
+// One card can highlight only its closest zone. Several cards can share a zone.
+const highlighted = new WeakMap<AnyDraggable, Droppable>();
+
+function highlight(card: AnyDraggable, zone?: Droppable, state: 'over' | 'dropped' = 'over') {
+  const previous = highlighted.get(card);
+  if (previous === zone && state === 'over') return;
+
+  if (previous) {
+    for (const name of ['over', 'dropped']) {
+      const cards = previous.data[name];
+      if (cards.delete(card) && cards.size === 0) {
+        previous.element?.classList.remove(`draggable-${name}`);
+      }
+    }
+    highlighted.delete(card);
+  }
+  if (zone) {
+    highlighted.set(card, zone);
+    zone.data[state].add(card);
+    zone.element?.classList.add(`draggable-${state}`);
+  }
+}
+
 function App() {
   const zIndexRef = useRef(1);
   const dndObserver = useDndObserver({
-    // On drag start loop through all target droppables and remove the draggable id
-    // from the dropped ids set. If the dropped ids set is empty, remove the
-    // "draggable-dropped" class from the droppable element.
-    onStart: (data) => {
-      const { draggable, targets } = data;
-      targets.forEach((droppable) => {
-        droppable.data.droppedIds.delete(draggable.id);
-        if (droppable.data.droppedIds.size === 0) {
-          droppable.element?.classList.remove('draggable-dropped');
-        }
-      });
+    onStart: ({ draggable }) => highlight(draggable),
+    onCollide: ({ draggable, contacts }) => {
+      highlight(draggable, contacts.values().next().value);
     },
-
-    // On each collision change, keep track of the overIds set for each droppable
-    // and update the "draggable-over" class based on the over ids set.
-    onCollide: (data) => {
-      const { draggable, contacts, removedContacts } = data;
-
-      // Remove the draggable id from the droppables that stopped colliding and
-      // remove the "draggable-over" class from the droppable element if there are
-      // no more draggable ids in the over ids set.
-      removedContacts.forEach((target) => {
-        target.data.overIds.delete(draggable.id);
-        if (target.data.overIds.size === 0) {
-          target.element?.classList.remove('draggable-over');
-        }
-      });
-
-      // Add the draggable to the first colliding droppable (best match), and remove
-      // the draggable from the other colliding droppables. Update the
-      // "draggable-over" class based on the over ids set.
-      let i = 0;
-      for (const droppable of contacts) {
-        if (i === 0) {
-          droppable.data.overIds.add(draggable.id);
-          droppable.element?.classList.add('draggable-over');
-        } else {
-          droppable.data.overIds.delete(draggable.id);
-          if (droppable.data.overIds.size === 0) {
-            droppable.element?.classList.remove('draggable-over');
-          }
-        }
-        ++i;
-      }
-    },
-
-    // For the first colliding droppable (best match), add the draggable id to the
-    // dropped ids set, add the "draggable-dropped" class to the droppable
-    // element, and remove the draggable id from the over ids set. If the over ids
-    // set is empty, remove the "draggable-over" class from the droppable element.
-    onEnd: (data) => {
-      const { draggable, contacts } = data;
-      for (const droppable of contacts) {
-        droppable.data.droppedIds.add(draggable.id);
-        droppable.element?.classList.add('draggable-dropped');
-        droppable.data.overIds.delete(draggable.id);
-        if (droppable.data.overIds.size === 0) {
-          droppable.element?.classList.remove('draggable-over');
-        }
-        return;
-      }
+    onEnd: ({ draggable, contacts, canceled }) => {
+      highlight(draggable, canceled ? undefined : contacts.values().next().value, 'dropped');
     },
   });
 

@@ -2,24 +2,29 @@
 
 # AdvancedCollisionDetector
 
-The `AdvancedCollisionDetector` extends the base [`CollisionDetector`](/collision-detector) to account for clipping and visibility constraints. It computes visible rectangles for both draggables and droppables using clip-ancestor chains and sorts collisions by intersection score and visible area. It also caches clip masks per drag and invalidates on scroll/resize for performance.
+The `AdvancedCollisionDetector` extends the base [`CollisionDetector`](/collision-detector) to account for clipping and visibility constraints. It computes visible rectangles for both draggables and droppables using clip-ancestor chains and sorts collisions by intersection score and visible area. When a drag uses a custom container, clipping follows that container from the first collision check. The detector caches clip masks per drag and invalidates them on scroll or resize.
+
+The detector skips clipping for targets whose cached rectangles do not overlap the draggable. Clipping can only reduce the overlap. The detector skips `display: contents` wrappers and clips to ancestor padding boxes that restrict overflow on both axes. It ignores `overflow-clip-margin` and a single `clip` axis paired with `visible`.
 
 ## Example
 
 ```ts
 import { DndObserver } from 'dragdoll/dnd-observer';
-import { AdvancedCollisionDetector } from 'dragdoll/dnd-observer/advanced-collision-detector';
+import {
+  type AdvancedCollisionData,
+  AdvancedCollisionDetector,
+} from 'dragdoll/dnd-observer/advanced-collision-detector';
 
 // By default, uses relative visibility logic (relative to the first common clip
 // container (FCCC) between the draggable and droppable).
-const dnd = new DndObserver({
+const dnd = new DndObserver<AdvancedCollisionData>({
   collisionDetector: (ctx) => new AdvancedCollisionDetector(ctx),
 });
 ```
 
 ```ts
 // You can also use absolute visibility (relative to the user/window).
-const dnd = new DndObserver({
+const dnd = new DndObserver<AdvancedCollisionData>({
   collisionDetector: (ctx) => new AdvancedCollisionDetector(ctx, { visibilityLogic: 'absolute' }),
 });
 ```
@@ -27,13 +32,10 @@ const dnd = new DndObserver({
 ## Class
 
 ```ts
-class AdvancedCollisionDetector<
+declare class AdvancedCollisionDetector<
   T extends AdvancedCollisionData = AdvancedCollisionData,
 > extends CollisionDetector<T> {
-  constructor(
-    dndObserver: DndObserver<T>,
-    options?: { visibilityLogic: 'relative' | 'absolute' },
-  ) {}
+  constructor(dndObserver: DndObserver<T>, options?: { visibilityLogic: 'relative' | 'absolute' });
 }
 ```
 
@@ -58,7 +60,7 @@ class AdvancedCollisionDetector<
 
 ## Methods
 
-This class inherits all methods from the [`CollisionDetector`](/collision-detector#methods) class in addition to the methods listed below.
+Use the same [`detectCollisions`](/collision-detector#detectcollisions) signature as the base detector. This implementation also tracks clipping ancestors and exposes `clearCache`.
 
 ### clearCache
 
@@ -66,7 +68,7 @@ This class inherits all methods from the [`CollisionDetector`](/collision-detect
 type clearCache = (draggable?: AnyDraggable) => void;
 ```
 
-Clears the cache for a specific draggable or all draggables. This is automatically called when any element on the page is scrolled or when window is resized. You should call this if you move affected elements during a drag operation manually.
+Clears the cache for a specific draggable or all draggables. The observer clears the cache on observed scrolls and when the owning window resizes, including a drag inside a same-origin iframe. Call this if a clipping ancestor changes during a drag. If a target also moved, [refresh its rectangle](/dnd-observer#updatedroppableclientrects) before [requesting another collision check](/dnd-observer#detectcollisions).
 
 If you provide a `draggable` argument, only the cache for that draggable will be cleared. Otherwise, all draggables' caches will be cleared.
 
@@ -75,10 +77,10 @@ If you provide a `draggable` argument, only the cache for that draggable will be
 ### AdvancedCollisionData
 
 ```ts
-// Import
 import type { AdvancedCollisionData } from 'dragdoll/dnd-observer/advanced-collision-detector';
+```
 
-// Interface
+```ts
 interface AdvancedCollisionData extends CollisionData {
   // The draggable's visible rect.
   draggableVisibleRect: { x: number; y: number; width: number; height: number };

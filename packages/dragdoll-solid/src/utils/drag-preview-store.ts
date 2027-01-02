@@ -2,47 +2,52 @@ import type { AnyDraggable } from 'dragdoll/draggable';
 
 type SourceElements = readonly (HTMLElement | SVGSVGElement)[];
 
-export type DragPreviewStoreEntry = {
+export interface DragPreviewState {
+  draggable: AnyDraggable;
   sources: SourceElements;
   proxies: readonly HTMLElement[];
   exiting: boolean;
   done: () => void;
-};
+}
 
 const NOOP = () => {};
+const entries = new WeakMap<AnyDraggable, DragPreviewState>();
+const listeners = new WeakMap<AnyDraggable, Set<() => void>>();
 
-let activeDraggables = new Map<AnyDraggable, DragPreviewStoreEntry>();
-const listeners = new Set<() => void>();
-
-function notify() {
-  listeners.forEach((listener) => listener());
+function notify(draggable: AnyDraggable) {
+  listeners.get(draggable)?.forEach((listener) => listener());
 }
 
 export const dragPreviewStore = {
   add(draggable: AnyDraggable, sources: SourceElements, proxies: readonly HTMLElement[]) {
-    activeDraggables = new Map(activeDraggables);
-    activeDraggables.set(draggable, { sources, proxies, exiting: false, done: NOOP });
-    notify();
+    // Finish any previous exit before its timeout can remove the new entry.
+    entries.get(draggable)?.done();
+    entries.set(draggable, { draggable, sources, proxies, exiting: false, done: NOOP });
+    notify(draggable);
   },
   startExiting(draggable: AnyDraggable, done: () => void) {
-    const entry = activeDraggables.get(draggable);
+    const entry = entries.get(draggable);
     if (!entry) return;
-    activeDraggables = new Map(activeDraggables);
-    activeDraggables.set(draggable, { ...entry, exiting: true, done });
-    notify();
+    entries.set(draggable, { ...entry, exiting: true, done });
+    notify(draggable);
   },
   remove(draggable: AnyDraggable) {
-    if (activeDraggables.has(draggable)) {
-      activeDraggables = new Map(activeDraggables);
-      activeDraggables.delete(draggable);
-      notify();
+    if (entries.delete(draggable)) notify(draggable);
+  },
+  subscribe(draggable: AnyDraggable | null, listener: () => void) {
+    if (!draggable) return NOOP;
+    let group = listeners.get(draggable);
+    if (!group) {
+      group = new Set();
+      listeners.set(draggable, group);
     }
+    group.add(listener);
+    return () => {
+      group.delete(listener);
+      if (!group.size) listeners.delete(draggable);
+    };
   },
-  subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  },
-  getSnapshot() {
-    return activeDraggables;
+  getSnapshot(draggable: AnyDraggable | null) {
+    return draggable ? (entries.get(draggable) ?? null) : null;
   },
 };

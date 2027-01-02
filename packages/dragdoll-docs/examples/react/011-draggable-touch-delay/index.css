@@ -15,4 +15,6 @@ body {
   position: relative;
   flex-grow: 0;
   flex-shrink: 0;
+  /* Native pan/zoom stays available on touch (via base.css's
+     `touch-action: manipulation`) until the long-press starts a drag. */
 }

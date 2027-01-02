@@ -27,8 +27,8 @@ droppable.destroy();
 ## Class
 
 ```ts
-class Droppable {
-  constructor(element: HTMLElement | SVGSVGElement | null, options: DroppableOptions = {}) {}
+declare class Droppable {
+  constructor(element: HTMLElement | SVGSVGElement | null, options?: DroppableOptions);
 }
 ```
 
@@ -96,15 +96,16 @@ The returned rectangle should have the following properties:
 **Example:**
 
 ```ts
-const droppable = new Droppable(null, {
-  computeClientRect: (droppable) => {
-    // Return a custom rectangle when element is null
-    return { x: 100, y: 100, width: 200, height: 200 };
-  },
+import { Droppable } from 'dragdoll';
+
+// A virtual drop zone without a DOM element.
+const virtualZone = new Droppable(null, {
+  computeClientRect: () => ({ x: 100, y: 100, width: 200, height: 200 }),
 });
 
-// Or use a custom rectangle even when element exists
-const droppable = new Droppable(element, {
+// A larger hit area around an existing element.
+const element = document.querySelector<HTMLElement>('.droppable')!;
+const expandedZone = new Droppable(element, {
   computeClientRect: (droppable) => {
     const rect = droppable.element?.getBoundingClientRect();
     if (!rect) return droppable.getClientRect();
@@ -224,7 +225,7 @@ droppable.off('destroy', id);
 type getClientRect = () => Readonly<Rect>;
 ```
 
-Returns the cached bounding client rectangle of the droppable as a read-only object. This rect is updated when `updateClientRect()` is called (e.g., by `DndObserver` at drag start or on scroll).
+Returns the cached bounding client rectangle of the droppable as a read-only object. Collision detection reads this cache directly and does not update it. The rectangle changes only when `updateClientRect()` is called (e.g., by `DndObserver` at the beginning of a drag process or on observed scroll or window resize).
 
 **Example**
 
@@ -239,7 +240,7 @@ console.log(rect.x, rect.y, rect.width, rect.height);
 type updateClientRect = () => void;
 ```
 
-Updates the cached client rectangle by calling the `computeClientRect` function. This is typically called automatically by `DndObserver` at drag start or on scroll, but can be manually triggered if needed.
+Updates the cached client rectangle by calling the `computeClientRect` function. `DndObserver` does this automatically at the beginning of a drag process and on observed scroll or window resize, but not on every drag move. Call it manually after other layout or custom-state changes that affect this droppable's rectangle.
 
 **Example**
 
@@ -276,30 +277,30 @@ Emitted when the droppable is destroyed. There is no payload for this event.
 ### DroppableId
 
 ```ts
-// Import
 import type { DroppableId } from 'dragdoll/droppable';
+```
 
-// Type
+```ts
 type DroppableId = symbol | string | number;
 ```
 
 ### DroppableEventType
 
 ```ts
-// Import
 import type { DroppableEventType } from 'dragdoll/droppable';
+```
 
-// Type
+```ts
 type DroppableEventType = 'destroy';
 ```
 
 ### DroppableEventCallbacks
 
 ```ts
-// Import
 import type { DroppableEventCallbacks } from 'dragdoll/droppable';
+```
 
-// Interface
+```ts
 interface DroppableEventCallbacks {
   destroy: () => void;
 }
@@ -308,10 +309,10 @@ interface DroppableEventCallbacks {
 ### DroppableOptions
 
 ```ts
-// Import
 import type { DroppableOptions } from 'dragdoll/droppable';
+```
 
-// Interface
+```ts
 interface DroppableOptions {
   id?: DroppableId;
   accept?: Set<DraggableDndGroup> | ((draggable: AnyDraggable) => boolean);
@@ -323,10 +324,10 @@ interface DroppableOptions {
 ### DroppableDefaultSettings
 
 ```ts
-// Import
 import { DroppableDefaultSettings } from 'dragdoll/droppable';
+```
 
-// Object
+```ts
 const DroppableDefaultSettings = {
   accept: () => true,
   computeClientRect: (droppable: Droppable) =>

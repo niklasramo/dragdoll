@@ -1,6 +1,6 @@
 import { KeyboardSensor } from 'dragdoll/sensors/keyboard';
 import { useKeyboardSensor, useSensorCallback } from 'dragdoll-solid';
-import { type Accessor, createRoot } from 'solid-js';
+import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestElement } from './utils/create-test-element.js';
 import { flush } from './utils/flush.js';
@@ -21,6 +21,26 @@ describe('useKeyboardSensor', () => {
   });
 
   describe('lifecycle', () => {
+    it('updates settings on the same sensor after attaching an explicit element', () => {
+      const [enabled, setEnabled] = createSignal<boolean | undefined>(true);
+      const { sensor, dispose } = createRoot((dispose) => {
+        const [sensor] = useKeyboardSensor(() => ({ cancelOnVisibilityChange: enabled() }), testEl);
+        return { sensor, dispose };
+      });
+      const instance = sensor()!;
+      const update = vi.spyOn(instance, 'updateSettings');
+      setEnabled(false);
+      expect(sensor()).toBe(instance);
+      expect(update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ cancelOnVisibilityChange: false }),
+      );
+      setEnabled(undefined);
+      expect(update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ cancelOnVisibilityChange: true }),
+      );
+      dispose();
+    });
+
     it('should return [accessor, setRef] initially', () => {
       createRoot((dispose) => {
         const [sensor, setRef] = useKeyboardSensor();

@@ -7,8 +7,8 @@ DraggableDrag class instance holds all the information about the current drag pr
 ## Class
 
 ```ts
-export class DraggableDrag<S extends Sensor> {
-  constructor(sensor: S, startEvent: S['_events_type']['start'] | S['_events_type']['move']) {}
+declare class DraggableDrag<S extends Sensor> {
+  constructor(sensor: S, startEvent: S['_events_type']['start'] | S['_events_type']['move']);
 }
 ```
 
@@ -41,7 +41,7 @@ The sensor that is tracked for this drag process. Read-only.
 type startEvent = S['_events_type']['start'] | S['_events_type']['move'];
 ```
 
-The sensor event that initiated the drag. Read-only.
+A shallow copy of the event that resolved the start predicate. This can be a move event when activation is delayed. Read-only.
 
 ### prevMoveEvent
 
@@ -49,7 +49,7 @@ The sensor event that initiated the drag. Read-only.
 type prevMoveEvent = S['_events_type']['start'] | S['_events_type']['move'];
 ```
 
-The previous sensor move event. When drag starts this will be the start event. Read-only.
+During [`preparemove`](/draggable#preparemove), this holds the last processed sensor position, initially the start position. During [`move`](/draggable#move), it holds the position DragDoll just processed. If a sensor sends new input during preparation, `moveEvent` can already be ahead of it. Copy the coordinates during `preparemove` if you need the previous values later. Read-only.
 
 ### moveEvent
 
@@ -57,16 +57,13 @@ The previous sensor move event. When drag starts this will be the start event. R
 type moveEvent = S['_events_type']['start'] | S['_events_type']['move'];
 ```
 
-The current sensor move event. When drag starts this will be the start event. Read-only.
+The latest sensor position, initially a copy of `startEvent`. DragDoll updates this object in place. Several sensor moves can arrive before a single frame is processed. Read-only.
 
 ### endEvent
 
 ```ts
 type endEvent =
-  | S['_events_type']['end']
-  | S['_events_type']['cancel']
-  | S['_events_type']['destroy']
-  | null;
+  S['_events_type']['end'] | S['_events_type']['cancel'] | S['_events_type']['destroy'] | null;
 ```
 
 The sensor event that ended the drag. This will stay `null` (even when drag ends) if [`draggable.stop()`](/draggable#stop) is called manually, because there is no specific event to link the ending to. Read-only.
@@ -86,3 +83,15 @@ type isEnded = boolean;
 ```
 
 A boolean that indicates whether the drag process has ended. Read-only.
+
+### data
+
+```ts
+type data = { [key: string]: any };
+```
+
+A consumer-controlled key-value bag scoped to a single drag. A fresh empty object is created at the start of every drag, so there's no leakage between drags and no cleanup needed.
+
+Use this to attach per-drag metadata (the item being dragged, source/target ids, modifier-key state at drag-start, etc.) without keeping an external `Map` keyed by drag instance. Items the drag is moving have their own [`DraggableDragItem.data`](/draggable-drag-item#data) slot for per-item metadata.
+
+See the [Per-drag custom data](/tips-and-tricks#per-drag-custom-data) tips section for the canonical "one shared Draggable backing N items" pattern.

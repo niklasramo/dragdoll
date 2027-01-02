@@ -9,7 +9,8 @@ A Solid hook that tracks the active drag preview state for a specific [`Draggabl
 
 ```tsx
 /** @jsxImportSource solid-js */
-import { Show } from 'solid-js';
+import { type Accessor, Show } from 'solid-js';
+import type { AnyDraggable } from 'dragdoll/draggable';
 import { useDragPreview } from 'dragdoll-solid';
 
 function CustomPreview(props: { draggable: Accessor<AnyDraggable | null> }) {
@@ -51,10 +52,10 @@ The [`Draggable`](/draggable) instance to track. Pass the accessor returned by [
 ### DragPreviewState
 
 ```ts
-// Import
 import type { DragPreviewState } from 'dragdoll-solid';
+```
 
-// Interface
+```ts
 interface DragPreviewState {
   draggable: AnyDraggable;
   sources: readonly (HTMLElement | SVGSVGElement)[];
@@ -74,7 +75,7 @@ The original source elements that were passed to the [`elements`](/solid/use-dra
 
 #### proxies
 
-The proxy DOM elements that receive drag movements. These are created automatically when `dragPreview: true` is set and are appended to the drag preview container (`document.body` by default).
+The proxy DOM elements that receive drag movements. These are created automatically when `dragPreview: true` is set and are appended to the drag preview container (the source element's `ownerDocument.body` by default).
 
 #### exiting
 
@@ -86,4 +87,4 @@ A callback to signal that exit animation is complete. Call this when your exit a
 
 ## How It Works
 
-Internally, the hook bridges the external drag preview store into Solid's reactivity system using `createSignal` and `createEffect`. It subscribes to the shared `dragPreviewStore`, and whenever the store updates, it pushes a new snapshot into a Solid signal. A `createMemo` then derives the `DragPreviewState` for the specific draggable, so your component only re-renders when the relevant state changes.
+The hook subscribes to the selected draggable and stores its preview in a signal. Changing the draggable switches subscriptions immediately. Other draggables’ preview updates leave the signal unchanged. Setting the input to `null` or disposing the hook releases the subscription.

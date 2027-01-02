@@ -1,21 +1,24 @@
 import type { PointerSensorEvents, PointerSensorSettings } from 'dragdoll/sensors/pointer';
 import { PointerSensor, PointerSensorDefaultSettings } from 'dragdoll/sensors/pointer';
 import { useRef, useState } from 'react';
+import { getSensorSettingsChanges } from '../utils/get-sensor-settings-changes.js';
 import { useCallbackStable } from './use-callback-stable.js';
 import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect.js';
 import { useMemoStable } from './use-memo-stable.js';
 import { useSensorCallback } from './use-sensor-callback.js';
 
-export interface UsePointerSensorSettings extends Partial<PointerSensorSettings> {
-  onStart?: (e: PointerSensorEvents['start']) => void;
-  onMove?: (e: PointerSensorEvents['move']) => void;
-  onCancel?: (e: PointerSensorEvents['cancel']) => void;
-  onEnd?: (e: PointerSensorEvents['end']) => void;
-  onDestroy?: (e: PointerSensorEvents['destroy']) => void;
+export interface UsePointerSensorSettings<
+  E extends PointerSensorEvents = PointerSensorEvents,
+> extends Partial<PointerSensorSettings> {
+  onStart?: (e: E['start']) => void;
+  onMove?: (e: E['move']) => void;
+  onCancel?: (e: E['cancel']) => void;
+  onEnd?: (e: E['end']) => void;
+  onDestroy?: (e: E['destroy']) => void;
 }
 
 export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEvents>(
-  settings?: UsePointerSensorSettings,
+  settings?: UsePointerSensorSettings<E>,
   element?: Element | Window,
 ) {
   const { onStart, onMove, onCancel, onEnd, onDestroy } = settings || {};
@@ -24,14 +27,15 @@ export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEv
 
   const sensorRef = useRef<PointerSensor<E> | null>(sensor);
 
-  const settingsRef = useRef(settings as Partial<PointerSensorSettings> | undefined);
-  settingsRef.current = settings as Partial<PointerSensorSettings> | undefined;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const appliedSettingsRef = useRef(settings);
 
-  useSensorCallback(sensor, 'start', onStart as ((e: E['start']) => void) | undefined);
-  useSensorCallback(sensor, 'move', onMove as ((e: E['move']) => void) | undefined);
-  useSensorCallback(sensor, 'cancel', onCancel as ((e: E['cancel']) => void) | undefined);
-  useSensorCallback(sensor, 'end', onEnd as ((e: E['end']) => void) | undefined);
-  useSensorCallback(sensor, 'destroy', onDestroy as ((e: E['destroy']) => void) | undefined);
+  useSensorCallback(sensor, 'start', onStart);
+  useSensorCallback(sensor, 'move', onMove);
+  useSensorCallback(sensor, 'cancel', onCancel);
+  useSensorCallback(sensor, 'end', onEnd);
+  useSensorCallback(sensor, 'destroy', onDestroy);
 
   // Helper function to create a new pointer sensor or update the
   // existing sensor's element if it already exists.
@@ -43,6 +47,7 @@ export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEv
     }
 
     const newSensor = new PointerSensor<E>(node, settingsRef.current);
+    appliedSettingsRef.current = settingsRef.current;
     sensorRef.current = newSensor;
     setSensor(newSensor);
   }, []);
@@ -84,23 +89,18 @@ export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEv
     return destroySensor;
   }, [element, createSensor, destroySensor]);
 
-  // Handle settings change.
+  // Apply only changes since construction or the last settings update.
   useIsomorphicLayoutEffect(() => {
-    if (!sensor) return;
-
-    sensor.updateSettings({
-      listenerOptions: settings?.listenerOptions ?? PointerSensorDefaultSettings.listenerOptions,
-      sourceEvents: settings?.sourceEvents ?? PointerSensorDefaultSettings.sourceEvents,
-      startPredicate: settings?.startPredicate ?? PointerSensorDefaultSettings.startPredicate,
-      cancelOnVisibilityChange:
-        settings?.cancelOnVisibilityChange ?? PointerSensorDefaultSettings.cancelOnVisibilityChange,
-      cancelOnEscape: settings?.cancelOnEscape ?? PointerSensorDefaultSettings.cancelOnEscape,
-      preventNativeDrag:
-        settings?.preventNativeDrag ?? PointerSensorDefaultSettings.preventNativeDrag,
-      preventContextMenu:
-        settings?.preventContextMenu ?? PointerSensorDefaultSettings.preventContextMenu,
-    });
-  }, [sensor, settings]);
+    const current = sensorRef.current;
+    if (!current) return;
+    const changes = getSensorSettingsChanges(
+      PointerSensorDefaultSettings,
+      appliedSettingsRef.current,
+      settings,
+    );
+    appliedSettingsRef.current = settings;
+    if (changes) current.updateSettings(changes);
+  }, [settings]);
 
   return useMemoStable(() => {
     return [sensor, setRef] as const;

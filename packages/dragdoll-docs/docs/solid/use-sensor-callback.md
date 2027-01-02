@@ -2,8 +2,6 @@
 
 A Solid hook for attaching an event listener to a [`Sensor`](/sensor) instance. You can check all the available event types in the [`Sensor`](/sensor) docs.
 
-Note that all sensor hooks ([`usePointerSensor`](/solid/use-pointer-sensor), [`useKeyboardSensor`](/solid/use-keyboard-sensor), [`useKeyboardMotionSensor`](/solid/use-keyboard-motion-sensor)) also accept `on*` callback props directly in their settings, which use this hook internally. For most cases, inline callbacks are more convenient. Use `useSensorCallback` directly when you need to listen to a sensor from a different component than the one that created it.
-
 ## Usage
 
 ```tsx
@@ -14,8 +12,6 @@ function DraggableItem() {
   let element: HTMLDivElement | null = null;
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
 
-  // No need to wrap callbacks in createMemo or similar — the hook
-  // stores the latest callback internally and uses a stable proxy listener.
   useSensorCallback(pointerSensor, 'start', (e) => {
     console.log('Sensor started at', e.x, e.y);
   });
@@ -80,10 +76,11 @@ The event type to listen for. The available event types depend on the sensor typ
 type callback = MaybeAccessor<((eventData: E[K]) => void) | undefined>;
 ```
 
-The callback function to call when the event occurs. Accepts either a plain function or an accessor returning one (via `MaybeAccessor`). If `undefined`, no listener is attached.
+Pass a handler or an accessor that returns the current handler. The hook calls zero-argument functions only when an event arrives. If the function returns another function, the hook forwards the event to it. A regular handler should return nothing.
 
-> [!IMPORTANT]
-> The callback does not have to be memoized. Internally, the hook stores the latest callback value via `createEffect` and binds a stable proxy listener to the sensor event. This means you can pass a new function reference every time without causing re-subscriptions.
+Pass `undefined` to skip subscribing. An accessor can return `undefined` to ignore the current event.
+
+A `destroy` handler receives the event when the same component owns and disposes the instance. If the component subscribes to an external instance, unmounting removes the subscription and leaves that instance alone.
 
 - Optional.
 - Default is `undefined`.

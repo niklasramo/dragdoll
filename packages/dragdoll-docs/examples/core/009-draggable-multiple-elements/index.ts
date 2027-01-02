@@ -1,27 +1,15 @@
 import { Draggable, KeyboardMotionSensor, PointerSensor } from 'dragdoll';
 
-const draggableElements = [...document.querySelectorAll('.draggable')] as HTMLElement[];
+const cards = Array.from(document.querySelectorAll<HTMLElement>('.card.draggable'));
+const sensors = cards.flatMap((card) => [new PointerSensor(card), new KeyboardMotionSensor(card)]);
 
-draggableElements.forEach((element) => {
-  const otherElements = draggableElements.filter((el) => el !== element);
-  const pointerSensor = new PointerSensor(element);
-  const keyboardSensor = new KeyboardMotionSensor(element);
-  new Draggable([pointerSensor, keyboardSensor], {
-    elements: () => {
-      return [element, ...otherElements];
-    },
-    startPredicate: () => {
-      return !element.classList.contains('dragging');
-    },
-    onStart: (drag) => {
-      drag.items.forEach((item) => {
-        item.element.classList.add('dragging');
-      });
-    },
-    onEnd: (drag) => {
-      drag.items.forEach((item) => {
-        item.element.classList.remove('dragging');
-      });
-    },
-  });
+// The whole group moves as one, whichever card starts the drag.
+new Draggable(sensors, {
+  elements: () => cards,
+  onStart: () => {
+    for (const card of cards) card.classList.add('dragging');
+  },
+  onEnd: () => {
+    for (const card of cards) card.classList.remove('dragging');
+  },
 });

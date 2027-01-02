@@ -1,7 +1,8 @@
 import { getElementTransformString, getStyle, getWorldTransformMatrix } from 'dragdoll';
+import { type DragContainer, DraggableDragItem } from 'dragdoll/draggable';
 
 const worldMatrixMap: Map<HTMLElement, DOMMatrix> = new Map();
-const parents: HTMLElement[] = [];
+const coordinateParents: HTMLElement[] = [];
 const sourceRects: DOMRect[] = [];
 const transformStrings: string[] = [];
 const transformOrigins: string[] = [];
@@ -12,7 +13,7 @@ const yOffsets: number[] = [];
 
 function resetTempData() {
   worldMatrixMap.clear();
-  parents.length = 0;
+  coordinateParents.length = 0;
   sourceRects.length = 0;
   transformStrings.length = 0;
   transformOrigins.length = 0;
@@ -27,15 +28,23 @@ function resetTempData() {
 // source elements to align to.
 export function createDragPreviewProxies(
   sources: readonly (HTMLElement | SVGSVGElement)[],
+  dragContainer?: DragContainer,
 ): HTMLElement[] {
+  // Validate the entire selection before retaining any shared measurements.
+  const parents = sources.map((source) => {
+    const parent = DraggableDragItem['_getElementContainer'](source);
+    if (dragContainer) {
+      DraggableDragItem['_validateContainer'](dragContainer, source.ownerDocument, true);
+    }
+    return parent;
+  });
+
   const proxies: HTMLElement[] = [];
-
-  resetTempData();
-
   for (let i = 0; i < sources.length; i++) {
     const source = sources[i];
-    const parent = source.parentElement;
-    if (!parent) throw new Error('Source element must have a parent element.');
+    const parent = parents[i];
+    const coordinateParent =
+      source.assignedSlot || source.parentElement || (parent as ShadowRoot).host;
 
     // Read styles from the source element.
     const sourceRect = source.getBoundingClientRect();
@@ -47,7 +56,8 @@ export function createDragPreviewProxies(
 
     let width: string;
     let height: string;
-    if (source instanceof SVGSVGElement) {
+    const SVGSVGElementConstructor = source.ownerDocument.defaultView!.SVGSVGElement;
+    if (source instanceof SVGSVGElementConstructor) {
       width = `${sourceRect.width}px`;
       height = `${sourceRect.height}px`;
     } else {
@@ -75,7 +85,8 @@ export function createDragPreviewProxies(
     }
 
     // Create the proxy element.
-    const proxy = document.createElement('div');
+    const proxy = source.ownerDocument.createElement('div');
+    proxy.inert = true;
 
     // Apply basic styles to the proxy element.
     const proxyStyle = proxy.style;
@@ -91,9 +102,10 @@ export function createDragPreviewProxies(
 
     // Add a data attribute to identify the proxy element.
     proxy.dataset.dragPreviewProxy = 'true';
+    if (source.hasAttribute('slot')) proxy.setAttribute('slot', source.getAttribute('slot')!);
 
     // Save the computed data.
-    parents[i] = parent;
+    coordinateParents[i] = coordinateParent as HTMLElement;
     proxies[i] = proxy;
     sourceRects[i] = sourceRect;
     transformStrings[i] = transformString;
@@ -103,8 +115,11 @@ export function createDragPreviewProxies(
 
     // Save the world transform matrix for the parent element if
     // it is not already saved.
-    if (!worldMatrixMap.has(parent)) {
-      worldMatrixMap.set(parent, getWorldTransformMatrix(parent));
+    if (!worldMatrixMap.has(coordinateParent as HTMLElement)) {
+      worldMatrixMap.set(
+        coordinateParent as HTMLElement,
+        getWorldTransformMatrix(coordinateParent as HTMLElement),
+      );
     }
   }
 
@@ -134,7 +149,7 @@ export function createDragPreviewProxies(
 
   // Compute the offset between the proxy and the source.
   for (let i = 0; i < sources.length; i++) {
-    const parent = parents[i];
+    const parent = coordinateParents[i];
     const proxy = proxies[i];
     const sourceRect = sourceRects[i];
     const worldMatrix = worldMatrixMap.get(parent)!;

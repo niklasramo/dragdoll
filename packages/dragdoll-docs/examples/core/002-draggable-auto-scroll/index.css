@@ -5,11 +5,15 @@ body {
 
 .drag-container-outer {
   position: fixed;
+  z-index: 1;
   left: 0;
   top: 0;
   width: 0px;
   height: 0px;
-  transform: scale(0.3) skew(10deg, 10deg);
+  translate: calc(4px + 2px);
+  rotate: calc(1deg + 1deg);
+  scale: 0.3;
+  transform: skew(calc(8deg + 2deg), calc(12deg - 2deg));
   transform-origin: 17px 37px;
 }
 
@@ -19,26 +23,102 @@ body {
   top: 10px;
   width: 0px;
   height: 0px;
-  transform: scale(0.7) skew(10deg, 10deg);
-  transform-origin: 27px 47px;
+  translate: 7.5px 12.25px 0px;
+  rotate: z -3deg;
+  scale: 0.7 0.65;
+  transform: rotate(calc(1deg + 1deg)) skew(10deg, 10deg);
+  transform-origin: 27px 47px 3px;
 }
 
 .card-container-outer {
   position: absolute;
   inset: 0;
-  transform: scale(1.2);
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 17.25px;
+  border: 3.5px solid transparent;
+  transform-box: border-box;
+  translate: calc(2% - 8px) calc(1% + 2px);
+  rotate: -2deg;
+  scale: 1.08 0.97;
+  transform: translateX(calc(8px - 4px)) skew(calc(1deg / 2), calc(-1deg / 2));
+  transform-origin: calc(50% + 11px) calc(50% - 7px);
 }
 
 .card-container {
   position: absolute;
   inset: 0;
-  transform: scale(0.5) skew(-5deg, -5deg);
+  display: grid;
+  grid-template-columns: repeat(2, 130px);
+  place-content: center;
+  gap: 34px 38px;
+  translate: min(3%, 18px) clamp(4px, 2%, 16px);
+  rotate: z 1deg;
+  scale: 0.88 0.94;
+  transform: skew(calc(-3deg + 0.5deg), calc(-2deg + 0.5deg));
+  transform-origin: calc(50% - 13px) calc(50% + 9px);
+}
+
+.card-slot {
+  position: relative;
+  width: 130px;
+  height: 130px;
 }
 
 .card.draggable {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translateX(-50%) translateY(-50%) scale(1.2);
-  transform-origin: 50% 50%;
+  left: 14px;
+  top: 14px;
+  transform-origin: calc(50% + 3px) calc(50% - 5px) 2px;
+}
+
+.card.draggable[data-transform='content'] {
+  box-sizing: content-box;
+  width: 76.5px;
+  height: 75.25px;
+  padding: 10.25px;
+  border-width: 2.5px;
+  transform-box: content-box;
+  translate: calc(25% * 2 - 38px) calc(25% - 17px);
+  rotate: z calc(1deg + 2deg);
+  scale: calc(1 + 0.1) calc(1 - 0.05);
+  transform: translateX(calc(8px - 2%)) rotate(calc(1deg + 1deg)) skewY(calc(-2deg + 1deg));
+}
+
+.card.draggable[data-transform='fill'] {
+  width: 101.5px;
+  height: 99.75px;
+  padding: 6.25px;
+  transform-box: fill-box;
+  translate: min(10%, 8px);
+  rotate: x 12deg;
+  scale: 105%;
+  transform: translateY(clamp(2px, 6%, 9px)) rotate(calc(3deg - 1deg));
+}
+
+.card.draggable[data-transform='stroke'] {
+  box-sizing: content-box;
+  width: 77.5px;
+  height: 76.25px;
+  padding: 8.25px;
+  border-width: 3.5px;
+  transform-box: stroke-box;
+  translate: calc(10% - 4px) calc(5% + 2px) 6px;
+  rotate: 1 1 0 8deg;
+  scale: -102% 98% 100%;
+  transform: translate(calc(2px + 1px), calc(4px / 2)) rotate(-2deg) skewX(calc(2deg - 1deg));
+}
+
+.card.draggable[data-transform='view'] {
+  width: 100.75px;
+  height: 99.5px;
+  padding: 7.75px;
+  border-width: 2.5px;
+  overflow: scroll;
+  scrollbar-gutter: stable;
+  transform-box: view-box;
+  translate: max(-8%, -10px) calc(10% / 2);
+  rotate: y -12deg;
+  scale: 0.95 1.06;
+  transform: translateX(calc(12px - 7px)) skew(calc(-1deg - 1deg), calc(0.5deg + 0.5deg));
 }

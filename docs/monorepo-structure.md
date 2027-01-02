@@ -7,8 +7,8 @@
     - `sensors/` - Input event handlers
     - `draggable/` - Draggable implementation
       - `modifiers/` - Position modifier functions
-      - `plugins/` - Draggable plugins (e.g., snap, scroll)
-      - `helpers/` - Internal helper utilities
+      - `plugins/` - Draggable plugins, currently auto-scroll. Snapping is a position modifier.
+      - `helpers/` - Drag activation helpers, including the public `createDefaultStartPredicate` factory.
     - `droppable/` - Droppable implementation
     - `dnd-observer/` - DndObserver implementation
     - `auto-scroll/` - Auto-scroll functionality during drag
@@ -38,16 +38,14 @@
   - `docs/public/` - VitePress docs public assets.
   - `examples/core/` - Core library examples used in the docs.
   - `examples/react/` - React integration examples used in the docs.
-  - `examples/solid/` - Solid integration examples used in the docs.
-  - `scripts/` - Docs/example build scripts.
-- `packages/dragdoll-tests/` - Internal tests (Vitest browser mode with WebDriverIO provider).
+  - `examples/solid/` - Solid integration examples. The bundler resolves the built `dragdoll-solid` workspace package.
+  - `scripts/build-examples.mjs` - Bundles the numbered example directories for all three packages. It rebuilds `docs/public/examples/<framework>/` and generates the three `examples.md` pages from the same sources. Edit the source directories, since each build replaces the generated files.
+- `packages/dragdoll-tests/` - Internal tests (Vitest browser mode with WebdriverIO provider).
   - `src/` - Test sources.
-- `packages/dragdoll-react-tests/` - React integration tests (Vitest browser mode with WebDriverIO provider).
+- `packages/dragdoll-react-tests/` - React integration tests (Vitest browser mode with WebdriverIO provider).
   - `src/` - Test sources.
-  - `dist/` - Bundled tests.
-- `packages/dragdoll-solid-tests/` - Solid integration tests (Vitest browser mode with WebDriverIO provider).
+- `packages/dragdoll-solid-tests/` - Solid integration tests (Vitest browser mode with WebdriverIO provider).
   - `src/` - Test sources.
-  - `dist/` - Bundled tests.
 
 ## Versioning
 
@@ -66,12 +64,12 @@ All `devDependencies` must be declared in the root `package.json` only, never in
 - `npm run test:react:bs` - Runs React integration tests (from `dragdoll-react-tests`) in BrowserStack.
 - `npm run test:solid:local` - Runs Solid integration tests (from `dragdoll-solid-tests`) locally.
 - `npm run test:solid:bs` - Runs Solid integration tests (from `dragdoll-solid-tests`) in BrowserStack.
-- `npm run docs:dev` - Runs VitePress docs site in development mode.
+- `npm run dev` and `npm run docs:dev` - Start VitePress in development mode. Run `npm run build` first to generate the examples.
 - `npm run docs:build` - Builds VitePress docs site.
 - `npm run docs:serve` - Serves VitePress docs site.
-- `npm run ts:check` - Checks TypeScript types across workspaces.
+- `npm run ts:check` - Checks TypeScript types across all workspaces, including the three browser test suites.
 - `npm run prettier:check` - Checks Prettier formatting across workspaces.
-- `npm run prettier:write` - Formats Prettier formatting across workspaces.
+- `npm run prettier:write` - Formats files across workspaces with Prettier.
 - `npm run eslint:check` - Checks ESLint errors across workspaces.
 - `npm run eslint:write` - Fixes ESLint errors across workspaces.
 - `npm run lint` - Runs TypeScript checks, Prettier checks, and ESLint checks across workspaces.

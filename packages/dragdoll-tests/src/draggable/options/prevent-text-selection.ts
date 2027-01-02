@@ -1,6 +1,7 @@
 import { Draggable } from 'dragdoll/draggable';
 import { KeyboardSensor } from 'dragdoll/sensors/keyboard';
 import { createTestElement } from '../../utils/create-test-element.js';
+import { getUserSelect } from '../../utils/default-page-styles.js';
 import { defaultSetup } from '../../utils/default-setup.js';
 import { expectWithContext } from '../../utils/expect-with-context.js';
 import { focusElement } from '../../utils/focus-element.js';
@@ -22,7 +23,7 @@ export default () => {
   describe('preventTextSelection', () => {
     defaultSetup();
 
-    it('should clear text selection when drag starts (default: true)', async () => {
+    it('should suppress native selection during drag without clearing an existing selection (default: true)', async () => {
       const el = createTestElement();
       el.textContent = 'Selectable text';
       const keyboardSensor = new KeyboardSensor(el, { moveDistance: 1 });
@@ -35,15 +36,22 @@ export default () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       await waitNextFrame();
 
-      expectWithContext(getSelectionRangeCount(), 'selection cleared after drag start').toBe(0);
+      // The pre-existing selection is preserved (not cleared)...
+      expectWithContext(getSelectionRangeCount(), 'selection preserved during drag').toBe(1);
+      // ...and new selection is suppressed document-wide.
+      expectWithContext(getUserSelect(el), 'user-select none during drag').toBe('none');
 
+      // End the drag → suppression lifts.
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await waitNextFrame();
+      expectWithContext(getUserSelect(el), 'user-select restored after drag').not.toBe('none');
+
       draggable.destroy();
       keyboardSensor.destroy();
       el.remove();
     });
 
-    it('should not clear text selection when preventTextSelection is false', async () => {
+    it('should not suppress selection when preventTextSelection is false', async () => {
       const el = createTestElement();
       el.textContent = 'Selectable text';
       const keyboardSensor = new KeyboardSensor(el, { moveDistance: 1 });
@@ -63,6 +71,10 @@ export default () => {
         getSelectionRangeCount(),
         'selection persists when preventTextSelection false',
       ).toBe(1);
+      expectWithContext(
+        getUserSelect(el),
+        'user-select not forced when preventTextSelection false',
+      ).not.toBe('none');
 
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       draggable.destroy();

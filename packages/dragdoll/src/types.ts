@@ -9,12 +9,10 @@ export type Point = {
   y: number;
 };
 
-export type Dimensions = {
+export interface Rect extends Point {
   width: number;
   height: number;
-};
-
-export interface Rect extends Point, Dimensions {}
+}
 
 export interface RectFull extends Rect {
   left: number;

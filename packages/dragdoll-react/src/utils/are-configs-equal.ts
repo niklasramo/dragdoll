@@ -6,9 +6,8 @@ const isPlainObject = (v: any): v is Record<string, unknown> => {
   return p === Object.prototype || p === null;
 };
 
-// This is a tailor-made deep equal function for comparing config
-// objects in DragDoll's context. It should cover all the cases of
-// options objects used in DragDoll.
+// Compare arrays and plain objects recursively, sets by membership,
+// and other objects (including DOM nodes) and functions by identity.
 export function areConfigsEqual(a: any, b: any): boolean {
   // Handle primitives, NaN, and plus/minus zero.
   if (Object.is(a, b)) return true;

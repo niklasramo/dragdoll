@@ -68,13 +68,12 @@ Using the AutoScroll plugin is very simple:
 3. The plugin will get registered to [`Draggable`](/draggable) instance as `"autoscroll"` (accessible via `draggable.plugins.autoscroll`).
 
 ```ts
-import { autoScrollPlugin } from 'dragdoll/draggable/plugins/auto-scroll';
+import { autoScrollPlugin, Draggable, PointerSensor } from 'dragdoll';
 
-draggable.use(
-  autoScrollPlugin({
-    /* Provide options here... */
-  }),
-);
+const card = document.querySelector<HTMLElement>('.card')!;
+const draggable = new Draggable([new PointerSensor(card)], {
+  elements: () => [card],
+}).use(autoScrollPlugin({ targets: [{ element: window }] }));
 ```
 
 You can read and update the plugin's settings anytime you want.
@@ -133,8 +132,8 @@ Define the autoscroll targets that should be scrolled during drag. This can eith
   - Defines the distance (in pixels) from the edge of the target element when autoscrolling should start. If this value is `0` the scrolling will start when the dragged element reaches the target element's edge. Do note that the target element's edge is adjusted dynamically for the calculations in some scenarios, so this value is not always used as an absolute measure.
   - Default: `50`.
 - **`padding`**
-  - By default the dragged element needs to overlap the target element for autoscrolling to start/continue. However, sometimes you might want to start/continue autoscrolling even if the dragged element is outside the target element, and this option allows you to do just that. Here you can define additional **virtual** padding for the target element, which is added to the element's dimensions when considering if it overlaps the dragged element or not. One practical use case for this is when you want to scroll the window, you most likely want to have infinite (use `Infinity` as padding value) padding on all sides for the window element.
-  - Negative padding is not allowed.
+  - By default, the dragged element must overlap the target to start scrolling. Virtual padding extends this area without changing the target's layout. Each side is independent. For example, `{ left: Infinity, right: 10 }` extends the area indefinitely to the left and by 10 px to the right.
+  - Negative values are treated as zero.
   - Default: `{ left: 0, right: 0, top: 0, bottom: 0 }`.
 - **`scrollPadding`**
   - This works identically to the `padding` option, but is only used while the element is being auto-scrolled. If you don't define this then `padding` option's value will be used for both the start and scroll scenarios. You might want to use this in scenarios where you want to extend the auto-scrolled element's activation area after it has started auto-scrolling.
@@ -188,7 +187,7 @@ Defines the scrolling speed in pixels per second. You can provide either static 
   - **`distance`**
     - The dragged element's current distance from the edge of the target element.
   - **`value`**
-    - The target element's current scroll value on the scrolled axis.
+    - The current scroll position in pixels. On the horizontal axis, this runs from 0 at the left edge to `maxValue` at the right edge, including in right-to-left layouts. The directions `left` and `right` always refer to physical edges.
   - **`maxValue`**
     - The target element's maximum scroll value on the scrolled axis.
   - **`duration`**
@@ -199,6 +198,20 @@ Defines the scrolling speed in pixels per second. You can provide either static 
     - Current frame's delta time (in ms).
   - **`isEnding`**
     - Is the autoscroll process ending? When this is `true` it means that the associated drag element does not satisfy the threshold anymore. You should now start decreasing the speed towards `0` to allow the item to come to rest smoothly.
+
+The default `autoScrollSmoothSpeed()` callback scales the target speed with distance from the edge. Its arguments are maximum speed in pixels per second (500), time to accelerate from rest to maximum speed in seconds (0.5), and time to decelerate back to rest in seconds (0.25).
+
+```ts
+import { autoScrollPlugin, autoScrollSmoothSpeed } from 'dragdoll';
+
+const scrollWindow = autoScrollPlugin({
+  targets: [{ element: window }],
+  speed: autoScrollSmoothSpeed(800, 0.4, 0.2),
+  smoothStop: true,
+});
+```
+
+AutoScroll applies each step immediately, including on targets with CSS `scroll-behavior: smooth`. Use the speed function and `smoothStop` to control acceleration and deceleration.
 
 ### smoothStop
 
@@ -216,9 +229,9 @@ Default is `false`.
 type getPosition = (draggable: Draggable<S>) => { x: number; y: number };
 ```
 
-This function is used to get the relative position of the dragged element. Relative here means that the position does not have to be any actual position of the dragged element, just a position that reflects the element's movement during the drag. The returned coordinates are used only for detecting the element's current movement direction and nothing else.
+The callback can return a plain point or a `DOMPoint`. It supplies the relative position of the dragged element. Relative here means that the position does not have to be any actual position of the dragged element, just a position that reflects the element's movement during the drag. The returned coordinates are used only for detecting the element's current movement direction and nothing else.
 
-By default the values of `x` and `y` properties of the first Draggable item (`draggable.drag.items[0]`) are used. In case there are no drag items available the next "move" event's `clientX` and `clientY` properties are used.
+By default, the plugin reads [the first item's position](/draggable-drag-item#position). If the drag has no items, it uses the sensor event's `x` and `y` coordinates. Before the first move these are the start coordinates.
 
 ### getClientRect
 
@@ -231,19 +244,21 @@ type getClientRect = (draggable: Draggable<S>) => {
 };
 ```
 
-This function is used to get the dragged element's [bounding client rect](https://developer.mozilla.org/en-US/Web/API/Element/getBoundingClientRect) data. The data is queried constantly while dragging is in process, which is why the client rect data is cached to perform better on most use cases.
+Return a plain rectangle or a `DOMRect` in viewport coordinates. AutoScroll queries it repeatedly while dragging. Prefer cached geometry so the callback can avoid measuring layout on every call.
 
-By default the cached [`clientRect`](/draggable-drag-item#clientrect) data of the first Draggable item is queried. In case there are no drag items available the current "move" event's `clientX` and `clientY` properties (along with static 50px width and height) are used to create a client rect data.
+The default calls [`draggable.getClientRect()`](/draggable#getclientrect), which respects a custom [`computeClientRect`](/draggable#computeclientrect). Normally this is the first item's cached rectangle. If the result is `null`, the plugin centers a 50 × 50 px rectangle on the sensor event's `x` and `y` coordinates.
 
 Note that the DraggableDragItem has an [`updateSize`](/draggable-drag-item#updatesize) method which you can use to update the cached client rect data if the dragged element's size changes during the drag.
 
 ### onStart
 
 ```ts
-type onStart = null | (
-  scrollElement: Window | Element,
-  scrollDirection: 'none' | 'left' | 'right' | 'up' | 'down';
-) => void;
+type onStart =
+  | ((
+      scrollElement: Window | Element,
+      scrollDirection: 'none' | 'left' | 'right' | 'up' | 'down',
+    ) => void)
+  | null;
 ```
 
 A callback that will be called when an [autoscroll target](#targets) starts autoscrolling.
@@ -253,27 +268,39 @@ Default is `null`.
 ### onStop
 
 ```ts
-type onStop = null | (
-  scrollElement: Window | Element,
-  scrollDirection: 'none' | 'left' | 'right' | 'up' | 'down';
-) => void;
+type onStop =
+  | ((
+      scrollElement: Window | Element,
+      scrollDirection: 'none' | 'left' | 'right' | 'up' | 'down',
+    ) => void)
+  | null;
 ```
 
 A callback that will be called when an [autoscroll target](#targets) stops autoscrolling.
 
 Default is `null`.
 
+## Shared and standalone scrolling
+
+The plugin registers an `AutoScrollItem` with the shared `autoScroll` instance on drag start and removes it on drag end. Use `autoScroll.updateSettings({ overlapCheckInterval: 100 })` to change the interval for checking new overlaps across all users of that instance. The default is 150 ms. Active scrolling still advances on ticker frames.
+
+For independent control, create `new AutoScroll(options)`. Pass an item with current `position`, `clientRect`, `targets` and scrolling settings to `addItem(item)`. Use `isItemScrolling(item)`, `isItemScrollingX(item)` or `isItemScrollingY(item)` to check activity. Pass the same object to `removeItem(item)`. This cancels any pending scroll for that item, even between the read and write phases. Another item can keep scrolling the same target on the other axis. Call `destroy()` on your own instance when finished. `isDestroyed()` reports whether it has been destroyed.
+
+`AutoScrollOptions` is a partial `AutoScrollSettings`. The module also exports numeric direction constants (`AUTO_SCROLL_AXIS`, `AUTO_SCROLL_AXIS_DIRECTION` and `AUTO_SCROLL_DIRECTION`). The plugin’s target and callback options use strings. `AutoScrollItemEffectCallback` is a type alias for `() => void`.
+
 ## Exports
 
 ### DraggableAutoScroll
 
-```ts
-// Import
-import { DraggableAutoScroll } from 'dragdoll/draggable/plugins/auto-scroll';
+The plugin registers under the name `autoscroll`. Read its `version` and `settings` on `draggable.plugins.autoscroll`. Pass a partial settings object to `updateSettings` to change individual values while retaining the rest.
 
-// Type
-class DraggableAutoScroll<S extends Sensor = Sensor> {
-  constructor(draggable: Draggable<S>, options: DraggableAutoScrollOptions<S> = {}) {}
+```ts
+import { DraggableAutoScroll } from 'dragdoll/draggable/plugins/auto-scroll';
+```
+
+```ts
+declare class DraggableAutoScroll<S extends Sensor = Sensor> {
+  constructor(draggable: Draggable<S>, options?: DraggableAutoScrollOptions<S>);
 }
 ```
 
@@ -282,10 +309,10 @@ class DraggableAutoScroll<S extends Sensor = Sensor> {
 ### DraggableAutoScrollSettings
 
 ```ts
-// Import
-import { DraggableAutoScrollSettings } from 'dragdoll/draggable/plugins/auto-scroll';
+import type { DraggableAutoScrollSettings } from 'dragdoll/draggable/plugins/auto-scroll';
+```
 
-// Interface
+```ts
 interface DraggableAutoScrollSettings<S extends Sensor> {
   targets: AutoScrollItemTarget[] | ((draggable: Draggable<S>) => AutoScrollItemTarget[]);
   inertAreaSize: number;
@@ -293,8 +320,7 @@ interface DraggableAutoScrollSettings<S extends Sensor> {
   smoothStop: boolean;
   getPosition: ((draggable: Draggable<S>) => { x: number; y: number }) | null;
   getClientRect:
-    | ((draggable: Draggable<S>) => { x: number; y: number; width: number; height: number })
-    | null;
+    ((draggable: Draggable<S>) => { x: number; y: number; width: number; height: number }) | null;
   onStart: AutoScrollItemEventCallback | null;
   onStop: AutoScrollItemEventCallback | null;
 }
@@ -303,9 +329,9 @@ interface DraggableAutoScrollSettings<S extends Sensor> {
 ### DraggableAutoScrollOptions
 
 ```ts
-// Import
-import { DraggableAutoScrollOptions } from 'dragdoll/draggable/plugins/auto-scroll';
+import type { DraggableAutoScrollOptions } from 'dragdoll/draggable/plugins/auto-scroll';
+```
 
-// Type
+```ts
 type DraggableAutoScrollOptions<S extends Sensor> = Partial<DraggableAutoScrollSettings<S>>;
 ```

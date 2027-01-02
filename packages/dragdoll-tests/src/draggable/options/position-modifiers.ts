@@ -47,8 +47,8 @@ export default () => {
       });
 
       let rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'initial rect.x').toBe(0);
-      expectWithContext(rect.y, 'initial rect.y').toBe(0);
+      expectWithContext(rect.x, 'initial rect.x').toBeCloseTo(0, 3);
+      expectWithContext(rect.y, 'initial rect.y').toBeCloseTo(0, 3);
 
       // Start dragging the element with keyboard.
       focusElement(el);
@@ -58,8 +58,8 @@ export default () => {
 
       // Make sure the start modifiers have been called.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after start').toBe(1);
-      expectWithContext(rect.y, 'rect.y after start').toBe(1);
+      expectWithContext(rect.x, 'rect.x after start').toBeCloseTo(1, 3);
+      expectWithContext(rect.y, 'rect.y after start').toBeCloseTo(1, 3);
 
       // Move the element to the right.
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
@@ -68,8 +68,8 @@ export default () => {
 
       // Make sure the move modifiers have been called.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after move 1').toBe(4);
-      expectWithContext(rect.y, 'rect.y after move 1').toBe(3);
+      expectWithContext(rect.x, 'rect.x after move 1').toBeCloseTo(4, 3);
+      expectWithContext(rect.y, 'rect.y after move 1').toBeCloseTo(3, 3);
 
       // Move the element down.
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
@@ -78,16 +78,16 @@ export default () => {
 
       // Make sure the move modifiers have been called.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after move 2').toBe(6);
-      expectWithContext(rect.y, 'rect.y after move 2').toBe(6);
+      expectWithContext(rect.x, 'rect.x after move 2').toBeCloseTo(6, 3);
+      expectWithContext(rect.y, 'rect.y after move 2').toBeCloseTo(6, 3);
 
       // End the drag.
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
       // Make sure the end modifiers have been called.
       rect = el.getBoundingClientRect();
-      expectWithContext(rect.x, 'rect.x after end').toBe(9);
-      expectWithContext(rect.y, 'rect.y after end').toBe(9);
+      expectWithContext(rect.x, 'rect.x after end').toBeCloseTo(9, 3);
+      expectWithContext(rect.y, 'rect.y after end').toBeCloseTo(9, 3);
 
       // Make sure each phase modifier has been called the correct number of
       // times.

@@ -1,4 +1,5 @@
 import { getWorldTransformMatrix } from './get-world-transform-matrix.js';
+import { getFlatTreeParentElement } from './shadow-dom.js';
 
 // Computes the CSS offset delta that, when added to the
 // element's current offset, positions it at (targetX,
@@ -6,10 +7,8 @@ import { getWorldTransformMatrix } from './get-world-transform-matrix.js';
 //
 // Uses the parent's world transform matrix to analytically
 // invert the mapping from CSS offsets to viewport position.
-// This handles arbitrary ancestor transforms (scale, skew,
-// rotation) with only 1 forced reflow (for
-// getBoundingClientRect) instead of the 3 reflows a probing
-// approach needs.
+// This assumes an invertible 2D mapping. It measures the
+// element once without writing temporary offsets.
 //
 // Works for both left/top positioning (absolutely positioned
 // elements) and translate(x, y) offsets when translate is the
@@ -20,7 +19,7 @@ export function getLocalOffset(
   targetY: number,
   result?: { x: number; y: number },
 ): { x: number; y: number } {
-  const parent = element.parentElement;
+  const parent = getFlatTreeParentElement(element);
   const res = result || { x: 0, y: 0 };
 
   // If no parent, fall back to simple viewport delta.
@@ -31,9 +30,7 @@ export function getLocalOffset(
     return res;
   }
 
-  // Get the parent's world transform matrix. This traverses ancestor
-  // getComputedStyle values (no reflows) and computes the accumulated
-  // transform analytically.
+  // Accumulate the transforms of the flat-tree ancestors.
   const worldMatrix = getWorldTransformMatrix(parent);
 
   // Extract the 2x2 linear subpart — this IS the Jacobian that maps
@@ -43,7 +40,7 @@ export function getLocalOffset(
   const m21 = worldMatrix.m21;
   const m22 = worldMatrix.m22;
 
-  // Measure the element's current viewport position (at most 1 reflow).
+  // Measure the element's current viewport position.
   const rect = element.getBoundingClientRect();
   const dx = targetX - rect.left;
   const dy = targetY - rect.top;

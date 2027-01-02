@@ -3,23 +3,21 @@ import { PointerSensor } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
   useKeyboardMotionSensor,
   usePointerSensor,
 } from 'dragdoll-solid';
 import { render } from 'solid-js/web';
 
-function DraggableCard() {
+function App() {
   let element: HTMLDivElement | null = null;
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
   const [keyboardSensor, setKeyboardSensorRef] = useKeyboardMotionSensor();
 
-  const draggableSettings: UseDraggableSettings = {
+  const draggable = useDraggable([pointerSensor, keyboardSensor], {
     elements: () => (element ? [element] : []),
+    // Center the card on pickup by replacing the default start offset.
     positionModifiers: [
       (change, { drag, item, phase }) => {
-        // Align the dragged element so that the pointer
-        // is in the center of the element.
         if (phase === 'start' && drag.sensor instanceof PointerSensor) {
           const { clientRect } = item;
           const { x, y } = drag.startEvent;
@@ -31,9 +29,7 @@ function DraggableCard() {
         return change;
       },
     ],
-  };
-
-  const draggable = useDraggable([pointerSensor, keyboardSensor], draggableSettings);
+  });
   const drag = useDraggableDrag(draggable);
 
   const setRefs = (node: HTMLDivElement) => {
@@ -51,13 +47,4 @@ function DraggableCard() {
   );
 }
 
-function App() {
-  return <DraggableCard />;
-}
-
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Failed to find the root element');
-}
-
-render(() => <App />, root);
+render(() => <App />, document.getElementById('root')!);

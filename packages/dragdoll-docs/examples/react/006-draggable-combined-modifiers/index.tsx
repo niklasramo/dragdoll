@@ -1,29 +1,28 @@
-import { createContainmentModifier, PointerSensor } from 'dragdoll';
+import { createContainmentModifier, startOffsetModifier } from 'dragdoll';
 import {
   useDraggable,
   useDraggableDrag,
-  UseDraggableSettings,
+  type UseDraggableSettings,
+  useKeyboardSensor,
   usePointerSensor,
 } from 'dragdoll-react';
-import { memo, StrictMode, useCallback, useMemo, useRef } from 'react';
+import { StrictMode, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const THRESHOLD = 5;
 const GRID = 40;
 
-const DraggableCardMemo = memo(function DraggableCard() {
-  const elementRef = useRef<HTMLDivElement>(null);
+function App() {
+  const elementRef = useRef<HTMLDivElement | null>(null);
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
+  const [keyboardSensor, setKeyboardSensorRef] = useKeyboardSensor({
+    moveDistance: { x: GRID, y: GRID },
+  });
 
-  const draggableSettings: UseDraggableSettings<PointerSensor> = useMemo(
+  const draggableSettings: UseDraggableSettings = useMemo(
     () => ({
       elements: () => (elementRef.current ? [elementRef.current] : []),
-      startPredicate: ({ event }) => {
-        const dx = event.x - event.startX;
-        const dy = event.y - event.startY;
-        return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-      },
       positionModifiers: [
+        startOffsetModifier,
         createContainmentModifier(
           () => ({
             x: 0,
@@ -38,15 +37,16 @@ const DraggableCardMemo = memo(function DraggableCard() {
     [],
   );
 
-  const draggable = useDraggable([pointerSensor], draggableSettings);
+  const draggable = useDraggable([pointerSensor, keyboardSensor], draggableSettings);
   const drag = useDraggableDrag(draggable);
 
   const setRefs = useCallback(
     (node: HTMLDivElement | null) => {
       elementRef.current = node;
       setPointerSensorRef(node);
+      setKeyboardSensorRef(node);
     },
-    [setPointerSensorRef],
+    [setPointerSensorRef, setKeyboardSensorRef],
   );
 
   return (
@@ -56,19 +56,9 @@ const DraggableCardMemo = memo(function DraggableCard() {
       </svg>
     </div>
   );
-});
-
-function App() {
-  return <DraggableCardMemo />;
 }
 
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error('Failed to find the root element');
-}
-
-const root = createRoot(rootElement);
-root.render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,

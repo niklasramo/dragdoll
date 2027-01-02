@@ -123,10 +123,11 @@ describe('useDndObserver', () => {
 
     it('should call onDestroy callback', async () => {
       const onDestroy = vi.fn();
-      const { result } = await renderHook(() => useDndObserver({ onDestroy }));
+      const { unmount } = await renderHook(() => useDndObserver({ onDestroy }));
 
-      emitObserverEvent(result.current!, DndObserverEventType.Destroy);
-      expect(onDestroy).toHaveBeenCalledTimes(1);
+      expect(onDestroy).not.toHaveBeenCalled();
+      unmount();
+      expect(onDestroy).toHaveBeenCalledExactlyOnceWith();
     });
   });
 

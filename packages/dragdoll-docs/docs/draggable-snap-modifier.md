@@ -7,7 +7,7 @@ Makes a draggable element snap to the given grid cell dimensions. Assumes that t
 ## Example
 
 ```ts
-import { Draggable } from 'dragdoll/draggable';
+import { Draggable, startOffsetModifier } from 'dragdoll';
 import { PointerSensor } from 'dragdoll/sensors/pointer';
 import { KeyboardSensor } from 'dragdoll/sensors/keyboard';
 import { createSnapModifier } from 'dragdoll/draggable/modifiers/snap';
@@ -22,7 +22,7 @@ const keyboardSensor = new KeyboardSensor(element, {
 });
 const draggable = new Draggable([pointerSensor, keyboardSensor], {
   elements: () => [element],
-  positionModifiers: [createSnapModifier(CELL_WIDTH, CELL_HEIGHT)],
+  positionModifiers: [startOffsetModifier, createSnapModifier(CELL_WIDTH, CELL_HEIGHT)],
 });
 ```
 

@@ -82,6 +82,8 @@ body {
 }
 
 .sortable-item {
+  display: flex;
+  gap: 4px;
   list-style: none;
   overflow-anchor: none;
   margin: 0;
@@ -102,7 +104,23 @@ body {
     z-index: 1000;
   }
 
+  & button {
+    width: var(--item-height);
+    border: 1px solid var(--item-border-color);
+    border-radius: inherit;
+    background: var(--item-bg-color);
+    color: inherit;
+    font-size: 18px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+
   & a {
+    flex: 1;
     display: flex;
     align-items: center;
     height: var(--item-height);
@@ -110,7 +128,9 @@ body {
     color: var(--item-color);
     background: var(--item-bg-color);
     border: 1px solid var(--item-border-color);
-    touch-action: none;
+    /* No touch-action: none — the default start predicate uses a long-press on
+       touch, so the list stays natively scrollable until a drag starts. */
+    touch-action: manipulation;
     border-radius: inherit;
     text-decoration: none;
     white-space: nowrap;

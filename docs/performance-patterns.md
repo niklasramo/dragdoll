@@ -1,6 +1,6 @@
 # Performance Patterns
 
-The following patterns are actively used throughout the codebase. Always apply them when they are applicable.
+These patterns come from DragDoll’s source. Code excerpts omit surrounding class members, imports and unrelated checks.
 
 ---
 
@@ -57,7 +57,7 @@ class Foo {
 
   destroy() {
     (this as Writeable<this>).isDestroyed = true; // ✅
-    (this.drag as Writeable<DragData>).x = 0; // ✅
+    (this as Writeable<this>).drag = null;
   }
 }
 ```
@@ -90,106 +90,73 @@ class PointerSensor {
 **Rule:** For computations that happen every frame (e.g., matrix math, position deltas, rects), pre-allocate a single module-level mutable object as a scratchpad instead of allocating a new one each call. The object is reused across calls. Never store references to such objects beyond the current synchronous call stack.
 
 ```ts
-// Allocated once at module load time
+// Shared scratch values from draggable.ts. Guard browser-only constructors.
 const POSITION_CHANGE = { x: 0, y: 0 };
-const ELEMENT_MATRIX = new DOMMatrix();
-const TEMP_MATRIX = new DOMMatrix();
-
-function applyPosition(item: DragItem) {
-  // Reuse ELEMENT_MATRIX as a scratchpad – no allocation
-  resetMatrix(ELEMENT_MATRIX);
-  ELEMENT_MATRIX.translateSelf(item.position.x, item.position.y);
-  ELEMENT_MATRIX.multiplySelf(TEMP_MATRIX);
-  item.element.style.transform = ELEMENT_MATRIX.toString();
-}
+const ELEMENT_MATRIX = IS_BROWSER ? new DOMMatrix() : null;
 ```
 
 ---
 
-### 5. `ObjectPool` – Grow-on-Demand, Shrink-on-Surplus
+### 5. Bounded reuse in AutoScroll
 
-**Rule:** Use `ObjectPool` for objects that are frequently created and destroyed during drags (e.g., scroll requests, actions). The pool pre-warms a batch and returns existing items from a stack, calling the `getItem` factory only when the pool is exhausted.
+AutoScroll groups requests by scroll target in a map. Each target gets one action per frame, with at most one request per axis. This keeps grouping linear in the number of requests.
+
+AutoScroll uses two stacks of inactive objects. Acquire with `pop()` and allocate on a miss. Reset every object before deciding whether to retain it. Request reset fires `onStop` when needed, and action reset unlinks both axes. The caps of 200 requests and 20 actions only limit idle retention. They never limit concurrent scrolling. Destroy clears both stacks.
 
 ```ts
-import { ObjectPool } from '../utils/object-pool.js';
-
-class AutoScroll {
-  protected _requestPool = new ObjectPool<AutoScrollRequest>(
-    (req) => req || new AutoScrollRequest(),
-    { initialBatchCount: 1, minBatchCount: 1, onRelease: (r) => r.reset() },
-  );
-
-  protected _getRequest(item: AutoScrollItem): AutoScrollRequest {
-    const req = this._requestPool.get(); // O(1), no allocation if pool has items
-    req.item = item;
-    return req;
-  }
-
-  protected _releaseRequest(req: AutoScrollRequest) {
-    this._requestPool.release(req); // reset() called automatically via onRelease
-  }
-}
+const request = this._requestPool.pop() || new AutoScrollRequest();
+// Release after unlinking the request from its action and map.
+request.reset();
+if (this._requestPool.length < MAX_CACHED_REQUESTS) this._requestPool.push(request);
 ```
+
+Read geometry fields directly so callbacks can return native points and rectangles. The ticker controls speed and deceleration. Use an instant scroll step even when the target has CSS smooth scrolling.
 
 ---
 
 ### 6. `ObjectArena` – Bump Allocator for Per-Frame Data
 
-**Rule:** Use `ObjectArena` (bump-pointer allocator) for data that is wholly created and discarded within a single frame (e.g., collision data). Call `arena.allocate()` inside the frame loop and `arena.reset()` at the end—never `.pop()` or splice. This puts the GC completely out of the picture.
+`CollisionDetector` keeps a separate `ObjectArena` for each active draggable. A collision record is reused across misses and committed to the result only on a hit. Rewind the arena after sorting the results. The next pass may overwrite those records, even within the same frame.
 
 ```ts
-import { ObjectArena } from '../utils/object-arena.js';
-
-class CollisionDetector {
-  protected _cdArena = new ObjectArena<CollisionData>(
-    (existing) => existing || { droppableId: null, score: 0, rect: createRect() },
-  );
-
-  detectCollisions(targets: Droppable[]) {
-    const collisions: CollisionData[] = [];
-    for (const droppable of targets) {
-      const data = this._cdArena.allocate(); // reuses existing object if available
-      if (this._checkCollision(droppable, data)) {
-        collisions.push(data);
-      }
-    }
-    this._cdArena.reset(); // O(1) – just resets the index pointer
-    return collisions;
+// Inside detectCollisions, with a nonempty target map.
+const cdArena = this._getCollisionDataArena(draggable);
+let collisionData: T | null = null;
+for (const droppable of targets.values()) {
+  collisionData = collisionData || cdArena.allocate();
+  if (this._checkCollision(draggable, droppable, collisionData)) {
+    collisions.push(collisionData);
+    collisionData = null;
   }
 }
+if (collisions.length > 1) this._sortCollisions(draggable, collisions);
+cdArena.reset();
 ```
+
+When observation ends, the detector trims the arena to at most 20 records and returns it to the pool. Active drags can still have more than 20 collisions.
 
 ---
 
-### 7. `ObjectCache` – Validated Lazy Cache
+### 7. Per-drag measurement caches
 
-**Rule:** Use `ObjectCache` for expensive DOM measurements (world-transform matrices, client offsets) that are computed once and reused. Mark entries invalid via `cache.invalidate()` when the underlying state changes (e.g., on scroll/resize), never delete and re-insert.
+`DraggableDrag` owns the matrix and client offset caches. Its items share them, so an item can reuse a measurement made for another item in the same container. Use the coordinate element as the matrix key. A literal parent can be a `ShadowRoot`, and a slotted element can have a different layout parent.
 
 ```ts
-import { ObjectCache } from '../utils/object-cache.js';
-
-class DraggableDragItem {
-  protected _matrixCache = new ObjectCache<HTMLElement, [DOMMatrix, DOMMatrix]>();
-
-  getContainerMatrix(): [DOMMatrix, DOMMatrix] {
-    const el = this.elementContainer;
-    if (this._matrixCache.isValid(el)) {
-      return this._matrixCache.get(el)!;
-    }
-    const matrices: [DOMMatrix, DOMMatrix] = [computeMatrix(el), computeInverseMatrix(el)];
-    this._matrixCache.set(el, matrices); // marks as valid
-    return matrices;
-  }
-
-  onScroll() {
-    this._matrixCache.invalidate(); // invalidate all – will be recomputed on next access
-  }
-}
+// DraggableDragItem._updateContainerMatrices()
+[this._elementContainerElement, this._dragContainerElement].forEach((container) => {
+  if (this._matrixCache.has(container)) return;
+  const matrix = getWorldTransformMatrix(container);
+  this._matrixCache.set(container, [matrix, matrix.inverse()]);
+});
 ```
+
+Each drag owns two maps. A cache hit skips the measurement. Ordinary scroll alignment adjusts `alignmentOffset` without changing the cached values. A new drag starts with fresh maps.
 
 ---
 
 ### 8. Read / Write Phase Batching via `ticker`
+
+During drag preparation, read clipping ancestors from the proposed drag container. The element is still in its source parent until the write phase. When gathering shadow roots for scroll listeners, share a visited set across the batch so items in the same subtree walk their common ancestors only once.
 
 **Rule:** All DOM reads should happen in `tickerPhases.read` and all DOM writes in `tickerPhases.write`. **Avoid interleaving reads and writes** — this causes forced synchronous layouts (layout thrashing).
 
@@ -227,7 +194,7 @@ stop() {
   }
 }
 
-// ❌ WRONG – interleaved read/write per item causes N forced reflows
+// ❌ WRONG – interleaved reads and writes can force layout for each item
 for (const item of drag.items) {
   applyPosition({ phase: 'end', item });                   // write
   const rect = item.element.getBoundingClientRect();       // read → forced reflow!
@@ -242,34 +209,75 @@ ticker.off(tickerPhases.read, this._listenerId);
 ticker.off(tickerPhases.write, this._listenerId);
 ```
 
+Set a custom ticker before scheduling work. Pass its read and write phase symbols to `setTicker` in the same order they run. The ticker can include other phases.
+
+Tikki 4 snapshots all phases at the start of each tick. Queue a read and its matching write together. Removing a listener cannot cancel a callback already in that snapshot. Check that the drag or scroll request is still active before applying its work.
+
+In sampled mode the ticker schedules a separate start and a coalesced move. While pending, the start predicate runs on every sensor start or move. Immediate mode runs each prepare/apply pair synchronously. Ending a drag completes any pending start and cancels queued moves. In both modes read the previous processed position in `preparemove`, before it is updated for `move`. If a sensor sends new input during preparation, preserve the current sample before updating `moveEvent` in place. Ordinary moves need no extra copy. In immediate mode, finish the current write and its callbacks before processing any new input they send.
+
+#### Framework subscriptions and settings
+
+Subscribe to previews by draggable identity. React reads the same snapshot until that entry changes. Solid switches subscriptions when the input changes and disposes the previous listener. An unrelated drag must leave the other previews alone.
+
+React sensor constructors apply the initial options. On updates, compare only core settings with their defaults and send the changed values. Event handlers have separate subscriptions. Avoid refreshing a droppable rectangle or clearing observer targets when the instance already has the requested callback or accept setting.
+
+#### Collision rectangle ownership
+
+The advanced detector rejects disjoint rectangles before walking clipping ancestors. Clipping can only shrink a rectangle. Keep this check inside the overlap detector so custom detectors can still implement proximity-based matching.
+
+The collision pipeline uses authoritative rectangle caches so collision reads do not depend on DOM writes landing first:
+
+- `DraggableDragItem` stores its initial measurement in a mutable `clientRect`. When reparenting across different transforms, `_applyStart()` may measure again to correct alignment after the move.
+- During move preparation (the read phase in sampled mode), `Draggable._applyModifiers()` updates both the item's position and the cached rectangle's `x`/`y` values arithmetically. The `preparemove` event then lets DndObserver compute collisions from that updated cache before the write phase applies the element transform.
+- Scroll alignment may measure the element to detect visual drift, but it adjusts `alignmentOffset`; it does not replace the authoritative cached position.
+- Each `Droppable` owns a cached rectangle. DndObserver refreshes droppable caches at the beginning of a drag process, on observed scrolls and on owner-window resizes. Layout-driven changes outside those events require an explicit `droppable.updateClientRect()` or `dndObserver.updateDroppableClientRects()` call.
+
+The default `Draggable.getClientRect()` callback returns the first item's cached rectangle, so repeated queries are property lookups rather than layout reads. Custom `computeClientRect` callbacks must preserve this invariant: return cached, precomputed, or arithmetic data and never call `getBoundingClientRect()` from the collision hot path.
+
+#### Shadow DOM discovery and listeners
+
+Flat-tree ancestry is discovered during drag/observer setup and supported invalidation paths, never
+because an ordinary move frame ran. Keep literal DOM ownership (`HTMLElement | ShadowRoot`)
+separate from the coordinate element used for matrices and offsets. This preserves exact
+restoration while allowing shared coordinate elements to hit the existing caches.
+
+Root scroll listeners are deduplicated with `Set<ShadowRoot>` and `Set<Window>` collections. Setup
+is linear in items, ancestor depth, and distinct roots; listener count is O(distinct roots). Do not
+add per-item listeners, a global root registry, `slotchange` observers, or mutation observers unless
+profiling and a new support contract justify their ongoing cost.
+
 ---
 
 ### 9. Local Variable Aliasing for Hot Paths
 
-**Rule:** In methods that access the same property multiple times in a tight loop or hot path, alias the property to a local `const` first. This reduces repeated property lookups (prototype chain traversal) and is especially important for `this.*` accesses inside loops. Only do this when the local is used **at least twice** — a single-use alias is never worth it.
+Reuse local references when a hot path reads the same property several times. For example, `PointerSensor._onMove` first checks the active drag and its reusable event object, then updates both from the tracked pointer.
 
 ```ts
-// ✅ CORRECT – alias when the property is accessed multiple times
-protected _onMove(e: PointerEvent) {
-  const drag = this.drag;         // alias – used 4 times below
+protected _onMove(e: PointerSensorSourceEvent) {
+  const drag = this.drag;
   const eventData = this._eventData;
   if (!drag || !eventData) return;
 
-  const x = e.clientX;
-  const y = e.clientY;
-  (drag.deltaX as Writeable<number>) = x - drag.x;
-  (drag.deltaY as Writeable<number>) = y - drag.y;
-  (drag.x as Writeable<number>) = x;
-  (drag.y as Writeable<number>) = y;
-  eventData.x = x;
-  eventData.y = y;
-  this._emitter.emit(eventData.type, eventData);
-}
+  const pointerEventData = this._getTrackedPointerEventData(e);
+  if (!pointerEventData) return;
 
-// ❌ WRONG – alias used only once, net overhead
-protected _applyEnd() {
-  const drag = this.drag;  // used only once – remove the alias
-  drag?.items.forEach(item => item.reset());
+  const clientX = pointerEventData.clientX;
+  const clientY = pointerEventData.clientY;
+
+  (drag.deltaX as Writeable<number>) = clientX - drag.x;
+  (drag.deltaY as Writeable<number>) = clientY - drag.y;
+  (drag.x as Writeable<number>) = clientX;
+  (drag.y as Writeable<number>) = clientY;
+
+  eventData.type = SensorEventType.Move;
+  eventData.srcEvent = e;
+  eventData.target = pointerEventData.target;
+  eventData.x = clientX;
+  eventData.y = clientY;
+  eventData.deltaX = drag.deltaX;
+  eventData.deltaY = drag.deltaY;
+
+  this._emitter.emit(eventData.type, eventData);
 }
 ```
 
@@ -277,74 +285,40 @@ protected _applyEnd() {
 
 ### 10. `const` Object + Type Alias for Enums (Const Enum Pattern)
 
-**Rule:** Prefer `const` object combined with a derived type alias over TypeScript `enum`s for public-facing named constants. This produces no runtime overhead (no IIFE like `enum` does), tree-shakes cleanly, and allows external consumers to use string literals directly without importing the enum.
+Use a `const` object for runtime values and derive the type from it. Callers can compare a phase against `'start'` directly or import `DraggableApplyPositionPhase.Start`. Only the type alias disappears during compilation.
 
 ```ts
-// ✅ CORRECT – zero runtime overhead, tree-shakeable
 export const DraggableApplyPositionPhase = {
   Start: 'start',
+  StartAlign: 'start-align',
   Move: 'move',
+  Align: 'align',
   End: 'end',
+  EndAlign: 'end-align',
 } as const;
 
 export type DraggableApplyPositionPhase =
   (typeof DraggableApplyPositionPhase)[keyof typeof DraggableApplyPositionPhase];
-
-// Consumers can use literal strings directly: applyPosition('start')
-// or the constant: applyPosition(DraggableApplyPositionPhase.Start)
-
-// ❌ AVOID for public API – emits an IIFE, not tree-shakeable, leaks to runtime
-enum DraggableApplyPositionPhase {
-  Start = 'start',
-  Move = 'move',
-  End = 'end',
-}
 ```
 
 > Internal (non-exported) state machine enums (e.g., `DragStartPhase`, `DraggableStartPredicateState`) may use TypeScript `enum` for compactness since they are not part of the public API.
 
 ---
 
-### 11. Destructuring — Case-by-Case (Minifiability + Performance)
+### 11. Destructuring and minification
 
-**Rule:** Choose whichever pattern produces the **smallest output after minification** AND the **fewest CPU cycles** (property lookups). This is not a blanket rule — evaluate case-by-case.
+Minifiers can shorten local variable names in both destructuring and direct assignments. The property names need to match the original object in either form. For example, `const { width, height } = item.clientRect` can become `const { width: w, height: h } = t.clientRect`.
 
-**When to AVOID destructuring:** When the object reference is short and property names are multi-character. Aliasing the object first, then accessing properties from the alias, gives the minifier full freedom to rename both the alias and the property locals.
-
-```ts
-// ❌ AVOID – minifier must keep 'clientRect', 'width', 'height' verbatim
-const { width, height } = item.clientRect;
-
-// ✅ PREFER – minifier can rename clientRect → a, width → b, height → c
-const clientRect = item.clientRect;
-const width = clientRect.width;
-const height = clientRect.height;
-```
-
-**When destructuring IS beneficial:** When destructuring `this` with **long property names** that are each used multiple times. The property name strings are locked in the output either way (`this.elementOffsetContainer` or `elementOffsetContainer` — same bytes for the property access). But destructuring gives you a **local alias** that the minifier _can_ shorten, saving `this.` for every subsequent reference.
+Prefer the clearest expression for a single read. When several properties are reused, destructuring can keep the code concise. The following excerpt comes from `DraggableDragItem._updateContainerOffset()`.
 
 ```ts
-// ✅ GOOD – property strings are locked either way, but locals are minifiable
 const {
   elementOffsetContainer,
-  elementContainer,
   dragOffsetContainer,
-  dragContainer,
   containerOffset,
   _clientOffsetCache,
   _matrixCache,
 } = this;
-// Now `elementOffsetContainer` is used as-is, but in minified output it becomes `a`
-// vs. `this.elementOffsetContainer` repeated N times (longer)
-
-// ❌ WORSE – no byte savings, just more verbose
-const elementOffsetContainer = this.elementOffsetContainer;
-const elementContainer = this.elementContainer;
-// ...same bytes for property names, but now you also wrote `this.` + `=` per line
 ```
 
-> **Rule of thumb — three factors to weigh:**
->
-> 1. **Property name length** — short names (e.g. `x`, `y`) can't be shortened further, so destructuring is fine. Long names benefit from a minifiable local alias.
-> 2. **Object reference length** — if the object is `this`, destructuring saves repeating `this.` everywhere. If the object is already a short local like `r`, just use `r.width`.
-> 3. **Usage count** — if a property is used **only once**, don't alias it at all (destructured or not) — the alias declaration is pure overhead. Only alias (via destructuring or explicit assignment) when the value is used **2+ times**.
+If a choice matters for performance, compare the emitted bundle and measure the hot path with representative data.

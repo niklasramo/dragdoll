@@ -1,10 +1,12 @@
 import type { PointerSensorEvents, PointerSensorSettings } from 'dragdoll/sensors/pointer';
-import { PointerSensor } from 'dragdoll/sensors/pointer';
+import { PointerSensor, PointerSensorDefaultSettings } from 'dragdoll/sensors/pointer';
 import type { Accessor } from 'solid-js';
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { isServer } from 'solid-js/web';
+import { createElementRef } from '../utils/create-element-ref.js';
 import type { MaybeAccessor } from '../utils/maybe-accessor.js';
 import { resolveMaybeAccessor } from '../utils/maybe-accessor.js';
+import { resolveSensorSettings } from '../utils/resolve-sensor-settings.js';
 
 export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEvents>(
   settings: MaybeAccessor<Partial<PointerSensorSettings> | undefined> = {},
@@ -39,8 +41,8 @@ export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEv
 
   // Handle settings change.
   createEffect(() => {
-    const current = sensorRef;
-    if (current) current.updateSettings(resolvedSettings());
+    const next = resolvedSettings();
+    sensorRef?.updateSettings(resolveSensorSettings(PointerSensorDefaultSettings, next));
   });
 
   // Handle explicit element change. Settings are read untracked
@@ -48,13 +50,13 @@ export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEv
   // element.
   createEffect(() => {
     const explicitElement = resolvedElement();
+    onCleanup(destroySensor);
     if (explicitElement === undefined) return;
     if (explicitElement === null) {
       destroySensor();
       return;
     }
     createSensor(explicitElement);
-    onCleanup(destroySensor);
   });
 
   const setRef = (node: Element | null) => {
@@ -69,5 +71,5 @@ export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEv
 
   onCleanup(destroySensor);
 
-  return [sensor, setRef] as const;
+  return [sensor, createElementRef(setRef)] as const;
 }

@@ -8,7 +8,7 @@ What DragDoll _does_ provide are building blocks you can use to implement whatev
 
 **Built-in:**
 
-- **Lifecycle events** (`start`, `move`, `end`) on both [`Draggable`](/draggable) and [`DndObserver`](/dnd-observer) — use these as integration points to wire your own accessible logic. Cancellation is indicated by a `canceled` flag on the `end` event.
+- **Lifecycle events** (`start`, `move`, `end`) on both [`Draggable`](/draggable) and [`DndObserver`](/dnd-observer) — use these as integration points to wire your own accessible logic. For cancellation, check `event.canceled` on the observer’s `end` event or `drag.endEvent?.type === 'cancel'` in the draggable’s `onEnd` callback.
 - **Collision data** via [`DndObserver`](/dnd-observer) — know which droppables are in contact during a drag.
 - **Focus restoration** — when elements are reparented during drag (via the [`container`](/draggable#container) option), focus is automatically restored without scrolling the page.
 - **Keyboard sensors** — for visual pixel-based keyboard movement (see [Keyboard Sensors](#keyboard-sensors) below). These are not accessible by default — you must add ARIA attributes, announcements, and instructions yourself.
@@ -20,6 +20,10 @@ What DragDoll _does_ provide are building blocks you can use to implement whatev
 - Keyboard interaction instructions
 - Accessible reordering / sorting logic
 - Any keyboard flow beyond visual pixel movement
+
+## Single-pointer alternatives
+
+People who can tap or click may still find dragging difficult. The sortable list examples for [vanilla JavaScript](/examples#sortable-list-accessible), [React](/react/examples#sortable-list-accessible) and [Solid](/solid/examples#sortable-list-accessible) put **Move up** and **Move down** buttons next to each link. A tap commits the same order as a drop, focuses the moved item and announces its position. The sensor listens on the link so using a button never starts a drag. These fixed-height lists measure row spacing with `offsetTop` so a new drag can start while a cancelled move animates back.
 
 ## Keyboard Interaction Patterns
 

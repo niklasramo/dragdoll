@@ -159,6 +159,7 @@ export default () => {
       dropEl1.remove();
       dropEl2.remove();
     });
+
     it('updateDroppableClientRects should refresh cached rects', async () => {
       const el = createTestElement({ left: '0px', top: '0px', width: '50px', height: '50px' });
       const droppable = new Droppable(el, { accept: new Set(['x']) });

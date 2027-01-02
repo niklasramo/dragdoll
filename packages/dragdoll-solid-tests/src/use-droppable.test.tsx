@@ -1,7 +1,7 @@
 import { DndObserver } from 'dragdoll/dnd-observer';
 import { Droppable } from 'dragdoll/droppable';
 import { useDroppable } from 'dragdoll-solid';
-import { type Accessor, createRoot } from 'solid-js';
+import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestElement } from './utils/create-test-element.js';
 import { flush } from './utils/flush.js';
@@ -18,6 +18,33 @@ describe('useDroppable', () => {
   });
 
   describe('lifecycle', () => {
+    it.each(['explicit element', 'late ref'])(
+      'applies live settings without replacing the droppable (%s)',
+      (mode) => {
+        const [custom, setCustom] = createSignal(true);
+        const { getDrop, setRef, dispose } = createRoot((dispose) => {
+          const [getDrop, setRef] = useDroppable(() => ({
+            element: mode === 'explicit element' ? testEl : undefined,
+            accept: custom() ? new Set(['cards']) : undefined,
+            data: { custom: custom() },
+            computeClientRect: custom()
+              ? () => ({ x: 123, y: 0, width: 10, height: 10 })
+              : undefined,
+          }));
+          return { getDrop, setRef, dispose };
+        });
+        if (mode === 'late ref') setRef(testEl);
+        const instance = getDrop()!;
+        expect(instance.getClientRect().x).toBe(123);
+        setCustom(false);
+        expect(getDrop()).toBe(instance);
+        expect(instance.data.custom).toBe(false);
+        expect(instance.accept).toBeTypeOf('function');
+        expect(instance.getClientRect().x).toBe(testEl.getBoundingClientRect().x);
+        dispose();
+      },
+    );
+
     it('should return [accessor, setRef] initially', () => {
       createRoot((dispose) => {
         const [droppable, setRef] = useDroppable();

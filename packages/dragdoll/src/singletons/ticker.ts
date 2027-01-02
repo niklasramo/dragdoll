@@ -12,10 +12,11 @@ export let ticker = new AutoTicker<Phase>({
   requestFrame: typeof window !== 'undefined' ? createRequestFrame() : () => () => {},
 });
 
-export function setTicker(
-  newTicker: AutoTicker<Phase, FrameCallback>,
-  phases: typeof tickerPhases,
+export function setTicker<P extends Phase>(
+  newTicker: AutoTicker<P, FrameCallback>,
+  phases: { read: P & symbol; write: P & symbol },
 ) {
-  ticker = newTicker;
+  // The shared binding cannot retain the phase type of a particular caller.
+  ticker = newTicker as AutoTicker<any, FrameCallback>;
   Object.assign(tickerPhases, phases);
 }

@@ -1,6 +1,6 @@
 # getWorldTransformMatrix
 
-A utility function that computes the cumulative CSS transform matrix from an element all the way up to the root of the DOM tree. This "world transform" matrix represents how CSS coordinates on the element map to viewport coordinates after all ancestor transforms have been applied.
+Combines an element's CSS transforms with those of its ancestors. Ordinary layout offsets and scrolling are excluded. Use `getBoundingClientRect()` when you need the element's current position in the viewport.
 
 ## Usage
 
@@ -39,35 +39,55 @@ An optional `DOMMatrix` instance to write the result into. If provided, the matr
 
 ## Return Value
 
-A `DOMMatrix` representing the cumulative world transform. This is the product of all ancestor transforms (including `translate`, `rotate`, `scale`, and `transform` properties) applied in the correct CSS order, with transform-origin offsets accounted for.
+A `DOMMatrix` containing the element's own transform and the ancestor transforms, including `translate`, `rotate`, `scale` and `transform` in CSS order. Each transform includes its `transform-origin` offsets.
 
 ## How It Works
 
-The function walks from the given element up to the document root, and for each element that has a non-identity CSS transform:
+The walk follows the [rendered tree](/shadow-dom) through assigned slots and shadow hosts. It skips untransformed elements and `display: contents` wrappers. For each transformed box, DragDoll takes these steps.
 
-1. Reads the coalesced transform string via [`getElementTransformString`](/get-element-transform-string).
-2. Reads the element's `transform-origin` from computed styles.
-3. Constructs the effective local transform as `translate(originX, originY) * transform * translate(-originX, -originY)`.
-4. Pre-multiplies the result matrix by this local transform.
+1. Reads its computed transform properties once and normalizes individual `translate`, `rotate`,
+   and `scale` values in CSS composition order.
+2. Resolves the complete transform directly into a reusable `DOMMatrix`, including mixed
+   percentage/length translation math with subpixel precision and the browser's used
+   `transform-box` reference geometry.
+3. Reads the element's `transform-origin` from the same computed style declaration.
+4. Constructs the effective local transform as `translate(originX, originY) * transform * translate(-originX, -originY)`.
+5. Pre-multiplies the result matrix by this local transform.
 
-The final matrix maps element-local CSS coordinates to the viewport coordinate system, accounting for all ancestor scales, rotations, skews, and translations.
+Resolution uses `DOMMatrix` first and CSS Typed OM where available. A detached, per-document
+measurement element is the final compatibility fallback for transform syntax accepted by CSS but
+not by those JavaScript APIs. This fallback is not used for ordinary pixel transforms and does not
+leave a node in the document.
 
 ## Common Use Cases
 
-### Computing viewport position from CSS offset
+### Converting a movement to viewport pixels
 
-Given an element's CSS offset delta, multiply by the world transform matrix to get the corresponding viewport delta.
+For a 2D movement in a container's local axes, use the linear part of the container's matrix. Translation affects the starting position and cancels out when computing a delta.
+
+```ts
+import { getWorldTransformMatrix } from 'dragdoll';
+
+const container = document.querySelector<HTMLElement>('.container')!;
+const matrix = getWorldTransformMatrix(container);
+const dx = 10;
+const dy = 5;
+const viewportX = matrix.m11 * dx + matrix.m21 * dy;
+const viewportY = matrix.m12 * dx + matrix.m22 * dy;
+```
 
 ### Inverting for CSS offset computation
 
-[`getLocalOffset`](/get-local-offset) uses the inverse of the parent's world transform matrix Jacobian to convert viewport deltas into CSS offset deltas.
+[`getLocalOffset`](/get-local-offset) measures the element's current position and inverts the 2D part of its parent's matrix to compute the CSS offset needed to reach a viewport position.
 
 ## Exports
 
 ```ts
 // Main entry
 import { getWorldTransformMatrix } from 'dragdoll';
+```
 
+```ts
 // Sub-path entry
 import { getWorldTransformMatrix } from 'dragdoll/utils/get-world-transform-matrix';
 ```

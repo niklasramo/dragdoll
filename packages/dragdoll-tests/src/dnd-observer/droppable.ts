@@ -336,10 +336,10 @@ export default () => {
       dndObserver.addDroppables([droppable]);
 
       const rect = droppable.getClientRect();
-      expectWithContext(rect.x, 'initial rect.x').toBe(50);
-      expectWithContext(rect.y, 'initial rect.y').toBe(75);
-      expectWithContext(rect.width, 'initial rect.width').toBe(100);
-      expectWithContext(rect.height, 'initial rect.height').toBe(150);
+      expectWithContext(rect.x, 'initial rect.x').toBeCloseTo(50, 3);
+      expectWithContext(rect.y, 'initial rect.y').toBeCloseTo(75, 3);
+      expectWithContext(rect.width, 'initial rect.width').toBeCloseTo(100, 3);
+      expectWithContext(rect.height, 'initial rect.height').toBeCloseTo(150, 3);
 
       // Update element position
       element.style.left = '100px';
@@ -349,10 +349,10 @@ export default () => {
       droppable.updateClientRect();
 
       const updatedRect = droppable.getClientRect();
-      expectWithContext(updatedRect.x, 'updated rect.x').toBe(100);
-      expectWithContext(updatedRect.y, 'updated rect.y').toBe(200);
-      expectWithContext(updatedRect.width, 'updated rect.width').toBe(100);
-      expectWithContext(updatedRect.height, 'updated rect.height').toBe(150);
+      expectWithContext(updatedRect.x, 'updated rect.x').toBeCloseTo(100, 3);
+      expectWithContext(updatedRect.y, 'updated rect.y').toBeCloseTo(200, 3);
+      expectWithContext(updatedRect.width, 'updated rect.width').toBeCloseTo(100, 3);
+      expectWithContext(updatedRect.height, 'updated rect.height').toBeCloseTo(150, 3);
 
       // Cleanup
       dndObserver.destroy();

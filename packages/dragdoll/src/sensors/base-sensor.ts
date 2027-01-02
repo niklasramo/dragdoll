@@ -73,9 +73,7 @@ export class BaseSensor<E extends BaseSensorEvents = BaseSensorEvents> implement
 
   protected _updateDragData(
     data:
-      | BaseSensorDataArg<E['move']>
-      | BaseSensorDataArg<E['end']>
-      | BaseSensorDataArg<E['cancel']>,
+      BaseSensorDataArg<E['move']> | BaseSensorDataArg<E['end']> | BaseSensorDataArg<E['cancel']>,
   ) {
     if (!this.drag) return;
     (this.drag.deltaX as Writeable<number>) = data.x - this.drag.x;

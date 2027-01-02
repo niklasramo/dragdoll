@@ -1,8 +1,9 @@
 import { IS_BROWSER } from '../constants.js';
-import { getElementTransformString } from './get-element-transform-string.js';
+import { getElementTransformMatrix } from './get-element-transform-matrix.js';
 import { getStyle } from './get-style.js';
 import { parseTransformOrigin } from './parse-transform-origin.js';
 import { resetMatrix } from './reset-matrix.js';
+import { getFlatTreeParentElement } from './shadow-dom.js';
 
 const MATRIX = IS_BROWSER ? new DOMMatrix() : null;
 const ORIGIN_MATRIX = IS_BROWSER ? new DOMMatrix() : null;
@@ -18,12 +19,21 @@ export function getWorldTransformMatrix(
   resetMatrix(result);
 
   while (currentElement) {
-    const transformString = getElementTransformString(currentElement);
-    if (transformString) {
-      MATRIX!.setMatrixValue(transformString);
+    const style = getStyle(currentElement);
+    const translate = style.translate;
+    const rotate = style.rotate;
+    const scale = style.scale;
+    const transform = style.transform;
+    if (
+      style.display !== 'contents' &&
+      ((translate && translate !== 'none') ||
+        (rotate && rotate !== 'none') ||
+        (scale && scale !== 'none') ||
+        (transform && transform !== 'none'))
+    ) {
+      getElementTransformMatrix(currentElement, MATRIX!, false, style);
       if (!MATRIX!.isIdentity) {
-        const { transformOrigin } = getStyle(currentElement);
-        parseTransformOrigin(transformOrigin, ORIGIN);
+        parseTransformOrigin(style.transformOrigin, ORIGIN);
         const { x, y, z } = ORIGIN;
 
         // Apply transform-origin: T(origin) * M * T(-origin)
@@ -39,7 +49,7 @@ export function getWorldTransformMatrix(
         result.preMultiplySelf(MATRIX!);
       }
     }
-    currentElement = currentElement.parentElement;
+    currentElement = getFlatTreeParentElement(currentElement);
   }
 
   return result;

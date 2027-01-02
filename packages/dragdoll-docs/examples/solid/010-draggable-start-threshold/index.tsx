@@ -1,42 +1,20 @@
 /** @jsxImportSource solid-js */
-import { DraggableModifier, PointerSensor, startOffsetModifier } from 'dragdoll';
 import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-solid';
-import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 
-const THRESHOLD = 5;
-
-function DraggableCard() {
-  let element: HTMLAnchorElement | null = null;
-  const [zIndex, setZIndex] = createSignal(1);
-  let zIndexCounter = 1;
+function App() {
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
-
+  // The default threshold keeps a click on the link separate from a drag.
   const draggable = useDraggable([pointerSensor], {
-    elements: () => (element ? [element] : []),
-    startPredicate: ({ event }) => {
-      const dx = event.x - event.startX;
-      const dy = event.y - event.startY;
-      return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-    },
-    positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
-    onStart: () => {
-      setZIndex(++zIndexCounter);
-    },
+    elements: ({ drag }) => [drag.sensor.element as HTMLAnchorElement],
   });
   const drag = useDraggableDrag(draggable);
 
-  const setRefs = (node: HTMLAnchorElement) => {
-    element = node;
-    setPointerSensorRef(node);
-  };
-
   return (
     <a
-      ref={setRefs}
+      ref={setPointerSensorRef}
       href="https://muuri.dev"
       class={`card draggable ${drag() ? 'dragging' : ''}`}
-      style={{ 'z-index': zIndex() }}
       target="_blank"
       rel="noopener noreferrer"
       draggable={false}
@@ -49,13 +27,4 @@ function DraggableCard() {
   );
 }
 
-function App() {
-  return <DraggableCard />;
-}
-
-const root = document.getElementById('root');
-if (!root) {
-  throw new Error('Failed to find the root element');
-}
-
-render(() => <App />, root);
+render(() => <App />, document.getElementById('root')!);

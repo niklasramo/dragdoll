@@ -1,54 +1,20 @@
-import { DraggableModifier, PointerSensor, startOffsetModifier } from 'dragdoll';
-import {
-  useDraggable,
-  useDraggableDrag,
-  UseDraggableSettings,
-  usePointerSensor,
-} from 'dragdoll-react';
-import { memo, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
+import { useDraggable, useDraggableDrag, usePointerSensor } from 'dragdoll-react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const THRESHOLD = 5;
-
-const DraggableCardMemo = memo(function DraggableCard() {
-  const elementRef = useRef<HTMLAnchorElement>(null);
-  const [zIndex, setZIndex] = useState(1);
-  const zIndexRef = useRef(1);
+function App() {
   const [pointerSensor, setPointerSensorRef] = usePointerSensor();
-
-  const draggableSettings: UseDraggableSettings<PointerSensor> = useMemo(
-    () => ({
-      elements: () => (elementRef.current ? [elementRef.current] : []),
-      startPredicate: ({ event }) => {
-        const dx = event.x - event.startX;
-        const dy = event.y - event.startY;
-        return Math.sqrt(dx * dx + dy * dy) >= THRESHOLD ? true : undefined;
-      },
-      positionModifiers: [startOffsetModifier as unknown as DraggableModifier<PointerSensor>],
-      onStart: () => {
-        setZIndex(++zIndexRef.current);
-      },
-    }),
-    [],
-  );
-
-  const draggable = useDraggable([pointerSensor], draggableSettings);
+  // The default threshold keeps a click on the link separate from a drag.
+  const draggable = useDraggable([pointerSensor], {
+    elements: ({ drag }) => [drag.sensor.element as HTMLAnchorElement],
+  });
   const drag = useDraggableDrag(draggable);
-
-  const setRefs = useCallback(
-    (node: HTMLAnchorElement | null) => {
-      elementRef.current = node;
-      setPointerSensorRef(node);
-    },
-    [setPointerSensorRef],
-  );
 
   return (
     <a
-      ref={setRefs}
+      ref={setPointerSensorRef}
       href="https://muuri.dev"
       className={`card draggable ${drag ? 'dragging' : ''}`}
-      style={{ zIndex }}
       target="_blank"
       rel="noopener noreferrer"
       draggable={false}
@@ -59,19 +25,9 @@ const DraggableCardMemo = memo(function DraggableCard() {
       <span>muuri.dev</span>
     </a>
   );
-});
-
-function App() {
-  return <DraggableCardMemo />;
 }
 
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error('Failed to find the root element');
-}
-
-const root = createRoot(rootElement);
-root.render(
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,

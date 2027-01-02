@@ -75,8 +75,8 @@ dndObserver.on('end', ({ canceled, draggable, targets, collisions, contacts }) =
 ## Class
 
 ```ts
-class DndObserver<T extends CollisionData = CollisionData> {
-  constructor(options: DndObserverOptions<T> = {}) {}
+declare class DndObserver<T extends CollisionData = CollisionData> {
+  constructor(options?: DndObserverOptions<T>);
 }
 ```
 
@@ -130,6 +130,10 @@ const draggedDraggables = dndObserver.drags.keys();
 // Get the drag data object for a specific draggable.
 const dragData = dndObserver.drags.get(draggable);
 ```
+
+### isDestroyed
+
+Read-only boolean. It becomes `true` when [`destroy()`](#destroy) begins teardown, before the final events for active drags.
 
 ## Methods
 
@@ -194,7 +198,7 @@ dndObserver.addDraggables([draggable]);
 type removeDraggables = (draggables: AnyDraggable[] | Set<AnyDraggable>) => void;
 ```
 
-Deregisters one or more draggable instances from the observer. This removes all bound event listeners, cleans up drag data, and emits the appropriate events.
+Unregisters the draggables and detaches this observer’s listeners. For each active drag, the observer emits [`end`](#end) with `canceled: true`. The draggable itself can continue moving independently.
 
 **Example**
 
@@ -242,12 +246,14 @@ type updateDroppableClientRects = () => void;
 
 Updates the cached client rectangles for all registered droppables.
 
-Droppable rects are recomputed automatically on each collision detection cycle (every drag move). However, if you provide a custom [`computeClientRect`](/droppable#computeclientrect) on your droppables whose output depends on external state (e.g., computing rects arithmetically from item indices), you must call this method whenever that state changes — for example, after reordering DOM elements or when the layout shifts due to scrolling.
+Collision detection reads cached rectangle data; it does not remeasure every draggable and droppable on every move. Draggable item rectangles are measured at drag start and their positions are advanced arithmetically as movement is processed. Each Droppable owns a separate cached rectangle that is updated by [`updateClientRect()`](/droppable#updateclientrect).
+
+DndObserver refreshes all registered droppable rectangles when a drag process starts and when it observes scrolling or an owner window resizing during an active drag. It does not refresh them on every pointer or keyboard move. If layout or external state changes a droppable rectangle without a scroll or resize event—for example, sortable items move to make space—you must refresh the affected droppables before requesting another collision pass.
 
 **When you must call this manually:**
 
 - After any DOM mutation that changes a droppable's layout position (e.g., reordering list items in a sortable)
-- After scroll events if your custom `computeClientRect` depends on viewport-relative positions
+- After external state used by a custom `computeClientRect` changes without triggering a scroll or resize
 
 **Example**
 
@@ -256,10 +262,8 @@ Droppable rects are recomputed automatically on each collision detection cycle (
 moveItemAnimated(currentIdx, targetIdx);
 dndObserver.updateDroppableClientRects();
 
-// During scroll if droppable rects depend on scroll position:
-window.addEventListener('scroll', () => {
-  dndObserver.updateDroppableClientRects();
-});
+// Queue a collision pass against the refreshed caches.
+dndObserver.detectCollisions();
 ```
 
 ### detectCollisions
@@ -269,6 +273,8 @@ type detectCollisions = (draggable?: AnyDraggable) => void;
 ```
 
 Queues collision detection for either a specific draggable, or for all currently active draggables when called without an argument. This compares current and new collisions and emits the appropriate events (`enter`, `leave`, `collide`).
+
+The queued read-phase pass consumes the current Draggable and Droppable rectangle caches. It does not refresh droppable rectangles, so call `droppable.updateClientRect()` or `updateDroppableClientRects()` first when layout-dependent target rectangles have changed.
 
 **Example**
 
@@ -304,7 +310,7 @@ dndObserver.clearTargets();
 type destroy = () => void;
 ```
 
-Destroys the DndObserver by emitting the `destroy` event, unbinding all event listeners, clearing all internal data structures, and destroying the collision detector.
+Ends observation of all active drags with `canceled: true` before emitting `destroy`. Releases listeners, clears registrations and destroys the collision detector. Registered draggables and droppables remain usable.
 
 **Example**
 
@@ -315,7 +321,7 @@ dndObserver.destroy();
 ## Events
 
 > [!NOTE]
-> To minimize memory allocations, event data objects are pooled and mutated between events. Treat them as read-only and do not store them for later use. If you need to persist the data, extract the specific values you need or clone the object.
+> The observer reuses event objects and collision data during a drag. Treat them as read-only. To save a result, copy the IDs and rectangle values you need while the callback is running. Copying just the collisions array still shares its entries.
 
 For a quick reference of all events and their listener function signatures you can glance at the [DndObserverEventCallbacks](#dndobservereventcallbacks) interface. Below you will find a more detailed description of each event.
 
@@ -471,7 +477,7 @@ Emitted when the drag ends, regardless of whether there are active collisions. I
 1. **`data`**
    - An object with the following properties:
      - **`canceled`**
-       - Whether the drag ended due to cancellation.
+       - `false` for a normal sensor `end`. A sensor cancellation, a manual [`stop()`](/draggable#stop), removing an active draggable from the observer, or destroying the observer sets this to `true`. Check this flag before committing a drop.
      - **`draggable`**
        - The draggable instance that ended dragging.
      - **`targets`**
@@ -554,10 +560,10 @@ Emitted when the DndObserver is destroyed.
 ### DndObserverEventType
 
 ```ts
-// Import
 import { DndObserverEventType } from 'dragdoll/dnd-observer';
+```
 
-// Enum (object literal)
+```ts
 const DndObserverEventType = {
   Start: 'start',
   Move: 'move',
@@ -578,10 +584,10 @@ const DndObserverEventType = {
 ### DndObserverEventType
 
 ```ts
-// Import
 import type { DndObserverEventType } from 'dragdoll/dnd-observer';
+```
 
-// Type
+```ts
 type DndObserverEventType =
   | 'start'
   | 'move'
@@ -599,10 +605,10 @@ type DndObserverEventType =
 ### DndObserverEventCallbacks
 
 ```ts
-// Import
 import type { DndObserverEventCallbacks } from 'dragdoll/dnd-observer';
+```
 
-// Interface
+```ts
 interface DndObserverEventCallbacks<T extends CollisionData = CollisionData> {
   [DndObserverEventType.Start]: (data: {
     draggable: AnyDraggable;
@@ -655,10 +661,10 @@ interface DndObserverEventCallbacks<T extends CollisionData = CollisionData> {
 ### DndObserverDragData
 
 ```ts
-// Import
 import type { DndObserverDragData } from 'dragdoll/dnd-observer';
+```
 
-// Type
+```ts
 type DndObserverDragData = Readonly<{
   isEnded: boolean;
   data: { [key: string]: any };
@@ -671,10 +677,10 @@ type DndObserverDragData = Readonly<{
 ### DndObserverOptions
 
 ```ts
-// Import
 import type { DndObserverOptions } from 'dragdoll/dnd-observer';
+```
 
-// Interface
+```ts
 interface DndObserverOptions<T extends CollisionData = CollisionData> {
   collisionDetector?: (dndObserver: DndObserver<T>) => CollisionDetector<T>;
 }

@@ -1,9 +1,17 @@
 import type { DndObserver } from 'dragdoll/dnd-observer';
-import type { DraggableOptions } from 'dragdoll/draggable';
+import type { DragContainer, DraggableOptions } from 'dragdoll/draggable';
 import { Draggable } from 'dragdoll/draggable';
 import type { Sensor } from 'dragdoll/sensors';
 import type { Accessor } from 'solid-js';
-import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  untrack,
+} from 'solid-js';
 import { isServer } from 'solid-js/web';
 import { areConfigsEqual } from '../utils/are-configs-equal.js';
 import { createDragPreviewProxies } from '../utils/create-drag-preview-proxies.js';
@@ -22,10 +30,10 @@ export interface UseDraggableSettings<S extends Sensor = Sensor>
   // `<DragPreview>` to render visuals into the proxy.
   dragPreview?: boolean;
   // The container element to reparent drag preview proxy elements
-  // into during drag. Defaults to `document.body`. Useful for
-  // iframe, shadow DOM, or scoped z-index contexts. Only used
+  // into during drag. Defaults to the source document's body.
+  // Useful for Shadow DOM or scoped z-index contexts. Only used
   // when `dragPreview` is true.
-  dragPreviewContainer?: HTMLElement | (() => HTMLElement);
+  dragPreviewContainer?: DragContainer | (() => DragContainer);
   // If set to a positive number, enables exit animation for drag
   // previews. On drag end the proxy stays alive in an "exiting"
   // state. The `DragPreview` render props receive `exiting: true`
@@ -55,20 +63,12 @@ type SensorsOf<E extends readonly unknown[]> =
         : Sensor
     : Sensor;
 
-// `S` is derived from `E` (the sensors array) via `SensorsOf<E>`.
-// Splitting inference into two generics — first capture the sensors
-// tuple as `E`, then compute `S` — sidesteps TS's reluctance to
-// widen across multiple `Accessor<...>` candidates in a single
-// inference position. Callers get a draggable typed against the
-// actual sensors they passed without an explicit `<S>` annotation,
-// for both single and mixed sensor arrays.
-export function useDraggable<
-  E extends readonly (Accessor<Sensor | null> | null)[],
-  S extends Sensor = SensorsOf<E>,
->(
+// The sensor array alone determines the type. Settings must match it.
+export function useDraggable<E extends readonly (Accessor<Sensor | null> | null)[]>(
   sensors: E,
-  settings?: MaybeAccessor<UseDraggableSettings<S> | undefined>,
-): Accessor<Draggable<S> | null> {
+  settings?: MaybeAccessor<UseDraggableSettings<SensorsOf<E>> | undefined>,
+): Accessor<Draggable<SensorsOf<E>> | null> {
+  type S = SensorsOf<E>;
   if (isServer) return () => null;
 
   const getResolvedSensors = createMemo(() => {
@@ -88,6 +88,7 @@ export function useDraggable<
     const {
       dndObserver: _ignoredObserver,
       id: _ignoredId,
+      elements: _ignoredElements,
       dragPreviewContainer: _ignoredContainer,
       dragPreviewExitTimeout: _ignoredExitTimeout,
       ...rest
@@ -109,18 +110,7 @@ export function useDraggable<
   let appliedSettingsRef = getDraggableOptions();
   let appliedDndObserverRef = getEffectiveDndObserver();
 
-  // Always-latest refs for settings read inside closures.
-  let draggableSettingsRef = getDraggableOptions();
-  let dragPreviewContainerRef = getSettings()?.dragPreviewContainer;
-  let dragPreviewExitTimeoutRef = getSettings()?.dragPreviewExitTimeout;
-
-  // Keep closure refs in sync.
-  createEffect(() => {
-    const s = getSettings();
-    draggableSettingsRef = getDraggableOptions();
-    dragPreviewContainerRef = s?.dragPreviewContainer;
-    dragPreviewExitTimeoutRef = s?.dragPreviewExitTimeout;
-  });
+  let resolvedDragPreviewContainer: DragContainer | null = null;
 
   const destroyDraggable = () => {
     if (!draggableRef) return;
@@ -144,23 +134,27 @@ export function useDraggable<
         ...options,
         // Override elements dynamically for drag preview support.
         elements(data) {
-          const currentSettings = draggableSettingsRef;
-          const getSourceElements = currentSettings?.elements || (() => null);
-          const sources = getSourceElements(data);
+          const currentSettings = untrack(getSettings);
+          const sources = currentSettings?.elements?.(data) ?? null;
 
           if (!currentSettings?.dragPreview || !sources || sources.length === 0) {
             return sources;
           }
 
+          const opt = currentSettings.dragPreviewContainer;
+          const previewContainer =
+            (typeof opt === 'function' ? opt() : opt) || sources[0].ownerDocument.body;
+
           // Create proxy elements for drag preview.
-          const proxies = createDragPreviewProxies(sources);
-          dragPreviewStore.add(data.draggable, sources, proxies);
-
-          // Cleanup on drag end.
+          const proxies = createDragPreviewProxies(sources, previewContainer);
+          resolvedDragPreviewContainer = previewContainer;
           const onDragEnd = () => {
-            const exitTimeout = dragPreviewExitTimeoutRef || 0;
+            if (resolvedDragPreviewContainer === previewContainer) {
+              resolvedDragPreviewContainer = null;
+            }
+            const exitTimeout = untrack(getSettings)?.dragPreviewExitTimeout || 0;
 
-            if (exitTimeout > 0) {
+            if (exitTimeout > 0 && !data.draggable.isDestroyed) {
               for (const el of proxies) el.dataset.exiting = 'true';
 
               let cleaned = false;
@@ -168,12 +162,14 @@ export function useDraggable<
                 if (cleaned) return;
                 cleaned = true;
                 clearTimeout(fallbackTimer);
+                data.draggable.off('destroy', listenerId);
                 dragPreviewStore.remove(data.draggable);
                 setTimeout(() => {
                   for (const el of proxies) el.remove();
                 }, 0);
               };
               const fallbackTimer = setTimeout(cleanup, exitTimeout);
+              data.draggable.on('destroy', cleanup, listenerId);
               dragPreviewStore.startExiting(data.draggable, cleanup);
             } else {
               dragPreviewStore.remove(data.draggable);
@@ -182,23 +178,22 @@ export function useDraggable<
               }, 0);
             }
 
-            data.draggable.off('end', endListenerId);
-            data.draggable.off('destroy', destroyListenerId);
+            data.draggable.off('end', listenerId);
           };
-          const endListenerId = data.draggable.on('end', onDragEnd);
-          const destroyListenerId = data.draggable.on('destroy', onDragEnd);
+          const listenerId = Symbol();
+          data.drag['_onStartResolved'] = (started) => {
+            if (!started) {
+              resolvedDragPreviewContainer = null;
+              for (const proxy of proxies) proxy.remove();
+              return;
+            }
+            data.draggable.on('end', onDragEnd, listenerId);
+            dragPreviewStore.add(data.draggable, sources, proxies);
+          };
 
           return proxies;
         },
-        // Container for drag preview reparenting.
-        ...(isDragPreview
-          ? {
-              container: () => {
-                const opt = dragPreviewContainerRef;
-                return (typeof opt === 'function' ? opt() : opt) || document.body;
-              },
-            }
-          : {}),
+        container: isDragPreview ? () => resolvedDragPreviewContainer : null,
       });
 
       // Add to dnd observer.
@@ -214,11 +209,8 @@ export function useDraggable<
     });
   };
 
-  // Handle sensors change. When the draggable already exists we
-  // assign directly to `draggable.sensors` instead of destroying
-  // and recreating the instance. The core's setter diffs the
-  // arrays and only (un)binds the sensors that actually changed,
-  // which preserves any in-progress drag state.
+  // Keep the instance while at least one sensor is available.
+  // Removing the active sensor stops its drag in the core setter.
   createEffect(() => {
     const resolvedSensors = getResolvedSensors();
 
@@ -240,10 +232,8 @@ export function useDraggable<
 
   // Handle id change.
   createEffect(() => {
-    const draggable = draggableRef;
-    if (!draggable) return;
     const id = getId();
-    if (appliedIdRef === id) return;
+    if (!draggableRef || appliedIdRef === id) return;
     createDraggableInstance();
   });
 
@@ -261,69 +251,31 @@ export function useDraggable<
 
   // Handle settings change.
   createEffect(() => {
-    const current = draggableRef;
-    if (!current) return;
     const nextSettings = getDraggableOptions();
+    const current = draggableRef;
+    if (!current || areConfigsEqual(appliedSettingsRef, nextSettings)) return;
 
-    // Custom equality check: when dragPreview is enabled on both
-    // prev and next, ignore `elements` because the
-    // construction-time closure manages it internally via
-    // draggableSettingsRef.
-    let hasChanged = false;
-
-    if (appliedSettingsRef) {
-      const prev = { ...appliedSettingsRef };
-      const next = { ...nextSettings };
-
-      if (prev.elements === next.elements || (!!prev.dragPreview && !!next.dragPreview)) {
-        delete prev.elements;
-        delete next.elements;
-      }
-
-      hasChanged = !areConfigsEqual(prev, next);
-    } else {
-      hasChanged = true;
-    }
-
-    if (!hasChanged) return;
-
-    const parsedSettings = current['_parseSettings'](nextSettings);
-
+    // Keep the proxy wrapper. It already reads the latest elements callback.
     current.updateSettings({
-      ...parsedSettings,
-      ...(!nextSettings?.dragPreview && nextSettings?.elements
-        ? { elements: nextSettings.elements }
-        : {}),
-      ...(nextSettings?.dragPreview
-        ? {
-            container: () => {
-              const opt = dragPreviewContainerRef;
-              return (typeof opt === 'function' ? opt() : opt) || document.body;
-            },
-          }
-        : {}),
-    } as any);
+      ...current['_parseSettings'](nextSettings),
+      elements: current.settings.elements,
+      container: nextSettings?.dragPreview ? () => resolvedDragPreviewContainer : null,
+    });
 
-    // If dndGroups or computeClientRect changed, update the
-    // observer.
-    if (appliedSettingsRef) {
-      const dndGroupsChanged = nextSettings?.dndGroups !== appliedSettingsRef.dndGroups;
-      const computeClientRectChanged =
-        nextSettings?.computeClientRect !== appliedSettingsRef.computeClientRect;
-
-      if (dndGroupsChanged) {
-        appliedDndObserverRef?.clearTargets(current);
-      }
-
-      if (dndGroupsChanged || computeClientRectChanged) {
-        appliedDndObserverRef?.detectCollisions(current);
-      }
+    const groupsChanged = nextSettings?.dndGroups !== appliedSettingsRef?.dndGroups;
+    if (groupsChanged) appliedDndObserverRef?.clearTargets(current);
+    if (
+      groupsChanged ||
+      nextSettings?.computeClientRect !== appliedSettingsRef?.computeClientRect
+    ) {
+      appliedDndObserverRef?.detectCollisions(current);
     }
 
     appliedSettingsRef = nextSettings;
   });
 
-  onCleanup(destroyDraggable);
+  // Destroy before the owning component releases its event subscriptions.
+  onMount(() => onCleanup(destroyDraggable));
 
   return getDraggable;
 }

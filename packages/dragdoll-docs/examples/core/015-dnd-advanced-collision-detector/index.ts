@@ -1,24 +1,78 @@
 import {
-  AdvancedCollisionData,
+  type AdvancedCollisionData,
   AdvancedCollisionDetector,
-  AnyDraggable,
+  type AnyDraggable,
   autoScrollPlugin,
+  createDefaultStartPredicate,
   DndObserver,
   DndObserverEventType,
   Draggable,
   Droppable,
-  getLocalOffset,
   KeyboardMotionSensor,
   PointerSensor,
 } from 'dragdoll';
 
+// Preserve the default touch delay so the lists still scroll.
+const defaultPredicate = createDefaultStartPredicate<PointerSensor | KeyboardMotionSensor>();
+
 // Keep track of the best match droppable.
 const bestMatchMap: Map<AnyDraggable, Droppable> = new Map();
+const originalElementMap: Map<string, HTMLElement> = new Map();
+
+const dragContainer = document.getElementById('drag-container') as HTMLElement;
 
 // Get elements.
 const scrollContainers = [...document.querySelectorAll('.scroll-list')] as HTMLElement[];
 const draggableElements = [...document.querySelectorAll('.draggable')] as HTMLElement[];
 const droppableElements = [...document.querySelectorAll('.droppable')] as HTMLElement[];
+
+function createDragPreviewElement(element: HTMLElement, draggableId: string): HTMLElement {
+  const rect = element.getBoundingClientRect();
+  const clone = element.cloneNode(true) as HTMLElement;
+  clone.style.position = 'fixed';
+  clone.style.width = `${rect.width}px`;
+  clone.style.height = `${rect.height}px`;
+  clone.style.left = `${rect.left}px`;
+  clone.style.top = `${rect.top}px`;
+  clone.style.transform = '';
+  clone.classList.add('drag-preview', 'dragging');
+  clone.inert = true;
+  clone.setAttribute('data-id', draggableId);
+  dragContainer.appendChild(clone);
+  return clone;
+}
+
+function findBestMatch(contacts: ReadonlySet<Droppable>, draggableId: string): Droppable | null {
+  for (const droppable of contacts) {
+    // Skip if the droppable contains a different draggable.
+    const containedDraggableId = droppable.element?.getAttribute('data-draggable-contained') || '';
+    if (containedDraggableId && containedDraggableId !== draggableId) {
+      continue;
+    }
+
+    // Skip if a different draggable is over the droppable.
+    const overDraggableId = droppable.element?.getAttribute('data-draggable-over') || '';
+    if (overDraggableId && overDraggableId !== draggableId) {
+      continue;
+    }
+
+    return droppable;
+  }
+
+  return null;
+}
+
+function getTargetPosition(container: HTMLElement) {
+  const rect = container.getBoundingClientRect();
+  const style = getComputedStyle(container);
+  const borderLeft = parseFloat(style.borderLeftWidth);
+  const borderTop = parseFloat(style.borderTopWidth);
+
+  return {
+    left: rect.left + borderLeft + 10,
+    top: rect.top + borderTop + 10,
+  };
+}
 
 // Initialize DndObserver.
 const dndObserver = new DndObserver<AdvancedCollisionData>({
@@ -35,26 +89,23 @@ for (const droppableElement of droppableElements) {
 // Create draggables.
 const draggables: AnyDraggable[] = [];
 for (const draggableElement of draggableElements) {
+  const draggableId = draggableElement.getAttribute('data-id') || '';
+  if (draggableId === '') continue;
+
+  originalElementMap.set(draggableId, draggableElement);
+
   const draggable = new Draggable(
     [new PointerSensor(draggableElement), new KeyboardMotionSensor(draggableElement)],
     {
-      // Only move the draggable element.
-      elements: () => [draggableElement],
-      // Use the drag container (has contain: layout).
-      container: document.getElementById('drag-container') as HTMLElement,
-      // Freeze the width and height of the dragged element since we are using
-      // a custom container and the element has percentage based values for
-      // some of its properties.
+      // Move a clone so the original can keep keyboard focus.
+      elements: () => [createDragPreviewElement(draggableElement, draggableId)],
       frozenStyles: () => ['width', 'height'],
-      // Allow the drag to start only if the element is not animating.
-      startPredicate: () => !draggableElement.classList.contains('animate'),
-      // Toggle the dragging class on the draggable element when the drag starts
-      // and ends.
+      // Allow the drag to start only if the element is not hidden; otherwise
+      // defer to the default predicate (touch long-press, mouse threshold).
+      startPredicate: (data) =>
+        draggableElement.classList.contains('hidden') ? false : defaultPredicate(data),
       onStart: () => {
-        draggableElement.classList.add('dragging');
-      },
-      onEnd: () => {
-        draggableElement.classList.remove('dragging');
+        draggableElement.classList.add('dragging', 'hidden');
       },
     },
   ).use(
@@ -77,33 +128,16 @@ dndObserver.addDraggables(draggables);
 
 // On draggable collision with droppables.
 dndObserver.on(DndObserverEventType.Collide, ({ draggable, contacts }) => {
-  // Get the draggable element.
-  const draggableElement = draggable.drag?.items[0].element as HTMLElement | null;
-  if (!draggableElement) return;
+  // Get the drag preview element.
+  const previewElement = draggable.drag?.items[0].element as HTMLElement | null;
+  if (!previewElement) return;
 
   // Get the draggable id.
-  const draggableId = draggableElement.getAttribute('data-id') || '';
+  const draggableId = previewElement.getAttribute('data-id') || '';
   if (draggableId === '') return;
 
   // Get the next best match droppable.
-  let nextBestMatch: Droppable | null = null;
-  for (const droppable of contacts) {
-    // Skip if the droppable contains a different draggable.
-    const containedDraggableId = droppable.element?.getAttribute('data-draggable-contained') || '';
-    if (containedDraggableId && containedDraggableId !== draggableId) {
-      continue;
-    }
-
-    // Skip if a different draggable is over the droppable.
-    const overDraggableId = droppable.element?.getAttribute('data-draggable-over') || '';
-    if (overDraggableId && overDraggableId !== draggableId) {
-      continue;
-    }
-
-    // We found the next best match.
-    nextBestMatch = droppable;
-    break;
-  }
+  const nextBestMatch = findBestMatch(contacts, draggableId);
 
   // Update the best match droppable if it's changed.
   const bestMatch = bestMatchMap.get(draggable);
@@ -116,69 +150,44 @@ dndObserver.on(DndObserverEventType.Collide, ({ draggable, contacts }) => {
 
 // On drag end.
 dndObserver.on(DndObserverEventType.End, ({ draggable, canceled }) => {
-  const draggableElement = draggable.drag?.items[0].element as HTMLElement | null;
-  if (!draggableElement) return;
+  const previewElement = draggable.drag?.items[0].element as HTMLElement | null;
+  if (!previewElement) return;
 
-  // Find out the original container and the target container based on the best
-  // match droppable.
-  const bestMatch = bestMatchMap.get(draggable);
-  const originalContainer = draggableElement.parentElement!;
-  const targetContainer =
-    !canceled && bestMatch ? (bestMatch.element as HTMLElement) : originalContainer;
+  const draggableId = previewElement.getAttribute('data-id') || '';
+  if (draggableId === '') return;
 
-  // Record the element's current viewport position before any DOM changes.
-  const rect = draggableElement.getBoundingClientRect();
+  const original = originalElementMap.get(draggableId);
+  const from = original?.parentElement;
+  const match = bestMatchMap.get(draggable);
+  const to = canceled ? from : (match?.element ?? from);
 
-  // Clear the drag-applied transform so the element returns to its natural
-  // CSS position within whichever container it ends up in.
-  draggableElement.style.transform = '';
-
-  // If draggable moved into a different container.
-  if (originalContainer !== targetContainer) {
-    targetContainer.appendChild(draggableElement);
-
-    // Move the data-draggable-contained attribute to the target container.
-    originalContainer.removeAttribute('data-draggable-contained');
-    targetContainer.setAttribute(
-      'data-draggable-contained',
-      draggableElement.getAttribute('data-id')!,
-    );
-  }
-
-  // Compute the CSS offset delta that maintains the element's viewport
-  // position. getLocalOffset accounts for any ancestor transforms (scale,
-  // rotation, skew) on the container.
-  const delta = getLocalOffset(draggableElement, rect.x, rect.y);
-
-  // Skip animation if the element is already at its target position.
-  if (Math.abs(delta.x) < 0.5 && Math.abs(delta.y) < 0.5) {
-    bestMatch?.element?.removeAttribute('data-draggable-over');
+  function finish() {
+    previewElement?.remove();
+    match?.element?.removeAttribute('data-draggable-over');
     bestMatchMap.delete(draggable);
-    return;
+    original?.classList.remove('dragging', 'hidden');
   }
 
-  // Apply transform to hold the element at its drag-end viewport position.
-  draggableElement.style.transform = `translate(${delta.x}px, ${delta.y}px)`;
+  if (!original || !from || !to) return finish();
 
-  // Force a reflow to commit the starting transform BEFORE adding the
-  // transition. Without this the browser's last committed state for transform
-  // is "none" (from the getLocalOffset reflow), and the transition has no
-  // starting point to animate from.
-  draggableElement.clientHeight;
+  // Measure before moving the original. The preview stays in the overlay.
+  const target = getTargetPosition(to as HTMLElement);
+  const current = previewElement.getBoundingClientRect();
+  const dx = target.left - current.left;
+  const dy = target.top - current.top;
 
-  // Now enable the transition and animate to identity.
-  draggableElement.classList.add('animate');
-  const onTransitionEnd = (e: TransitionEvent) => {
-    if (e.target === draggableElement && e.propertyName === 'transform') {
-      draggableElement.classList.remove('animate');
-      draggableElement.style.transform = '';
-      document.body.removeEventListener('transitionend', onTransitionEnd);
-    }
-  };
-  document.body.addEventListener('transitionend', onTransitionEnd);
-  draggableElement.style.transform = 'matrix(1, 0, 0, 1, 0, 0)';
+  if (from !== to) {
+    const focused = document.activeElement === original;
+    to.appendChild(original);
+    from.removeAttribute('data-draggable-contained');
+    to.setAttribute('data-draggable-contained', draggableId);
+    if (focused) original.focus({ preventScroll: true });
+  }
 
-  // Reset the best match droppable.
-  bestMatch?.element?.removeAttribute('data-draggable-over');
-  bestMatchMap.delete(draggable);
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return finish();
+  const animation = previewElement.animate(
+    [{ translate: '0px 0px' }, { translate: `${dx}px ${dy}px` }],
+    { duration: 300, easing: 'cubic-bezier(0.33, 0.975, 0, 1.65)' },
+  );
+  animation.onfinish = animation.oncancel = finish;
 });

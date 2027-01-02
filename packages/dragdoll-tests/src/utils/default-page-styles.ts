@@ -25,3 +25,9 @@ export function addDefaultPageStyles(doc: Document) {
 export function removeDefaultPageStyles(doc: Document) {
   doc.getElementById('default-page-styles')?.remove();
 }
+
+// iOS Safari exposes the prefixed property for the same selection lock.
+export function getUserSelect(element: Element) {
+  const style = getComputedStyle(element);
+  return style.userSelect ?? style.webkitUserSelect;
+}

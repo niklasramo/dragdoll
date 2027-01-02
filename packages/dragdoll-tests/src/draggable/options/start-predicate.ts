@@ -66,9 +66,10 @@ export default () => {
         elements: () => [el],
         startPredicate: (args) => {
           ++callCount;
-          expectWithContext(Object.keys(args).length, 'args key count').toBe(3);
+          expectWithContext(Object.keys(args).length, 'args key count').toBe(4);
           expectWithContext(args.draggable, 'args.draggable').toBe(draggable);
           expectWithContext(args.sensor, 'args.sensor').toBe(keyboardSensor);
+          expectWithContext(typeof args.predicateData, 'args.predicateData type').toBe('object');
           expectWithContext(typeof args.event.x, 'args.event.x type').toBe('number');
           expectWithContext(typeof args.event.y, 'args.event.y type').toBe('number');
           expectWithContext(['move', 'start'].includes(args.event.type), 'event type valid').toBe(
@@ -130,6 +131,71 @@ export default () => {
       expectWithContext(draggable.drag, 'drag null after end').toBe(null);
 
       // Reset stuff.
+      draggable.destroy();
+      keyboardSensor.destroy();
+      el.remove();
+    });
+
+    it('should re-evaluate a pending predicate on demand', async () => {
+      let isReady = false;
+      let callCount = 0;
+      const eventTypes: string[] = [];
+      const el = createTestElement();
+      const keyboardSensor = new KeyboardSensor(el, { moveDistance: 1 });
+      const draggable = new Draggable([keyboardSensor], {
+        elements: () => [el],
+        startPredicate: ({ event }) => {
+          ++callCount;
+          eventTypes.push(event.type);
+          return isReady ? true : undefined;
+        },
+      });
+
+      focusElement(el);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+      expectWithContext(callCount, 'predicate called on start').toBe(1);
+      expectWithContext(draggable.drag, 'drag pending before external readiness').toBe(null);
+
+      isReady = true;
+      const result = draggable.evaluateStartPredicate(keyboardSensor);
+
+      expectWithContext(result, 're-evaluation result').toBe(true);
+      expectWithContext(callCount, 'predicate called on re-evaluation').toBe(2);
+      expectWithContext(eventTypes, 'reused latest predicate event').toStrictEqual([
+        'start',
+        'start',
+      ]);
+      expectWithContext(draggable.drag, 'drag active after re-evaluation').not.toBe(null);
+
+      draggable.destroy();
+      keyboardSensor.destroy();
+      el.remove();
+    });
+
+    it('should still allow a pending predicate to be resolved directly', async () => {
+      let callCount = 0;
+      const el = createTestElement();
+      const keyboardSensor = new KeyboardSensor(el, { moveDistance: 1 });
+      const draggable = new Draggable([keyboardSensor], {
+        elements: () => [el],
+        startPredicate: () => {
+          ++callCount;
+          return undefined;
+        },
+      });
+
+      focusElement(el);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+      expectWithContext(callCount, 'predicate called before direct resolve').toBe(1);
+      expectWithContext(draggable.drag, 'drag pending before direct resolve').toBe(null);
+
+      draggable.resolveStartPredicate(keyboardSensor);
+
+      expectWithContext(callCount, 'direct resolve does not re-run predicate').toBe(1);
+      expectWithContext(draggable.drag, 'drag active after direct resolve').not.toBe(null);
+
       draggable.destroy();
       keyboardSensor.destroy();
       el.remove();
@@ -263,6 +329,105 @@ export default () => {
       expectWithContext(draggable.drag, 'drag null at end').toBe(null);
 
       // Reset stuff.
+      draggable.destroy();
+      keyboardSensor.destroy();
+      el.remove();
+    });
+
+    it('should provide a per-sensor predicateData scratch that is stable within a gesture and reset (calling onReset) between gestures', () => {
+      const seen: object[] = [];
+      let resetCount = 0;
+      const el = createTestElement();
+      const keyboardSensor = new KeyboardSensor(el, { moveDistance: 1 });
+      const draggable = new Draggable([keyboardSensor], {
+        elements: () => [el],
+        startPredicate: ({ predicateData }) => {
+          seen.push(predicateData);
+          predicateData.onReset = () => {
+            ++resetCount;
+          };
+          return undefined; // stay pending so the gesture ends without a drag
+        },
+      });
+
+      // Gesture 1: start + move should receive the same scratch object.
+      focusElement(el);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      expectWithContext(seen.length, 'predicate called on start + move').toBe(2);
+      expectWithContext(seen[0] === seen[1], 'same scratch across start + move').toBe(true);
+      expectWithContext(resetCount, 'no reset mid-gesture').toBe(0);
+
+      // End gesture (no drag committed) → scratch reset + onReset fired.
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expectWithContext(resetCount, 'onReset fired on gesture end').toBe(1);
+
+      // Gesture 2: a fresh scratch object (not the previous one).
+      focusElement(el);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expectWithContext(seen[2] === seen[0], 'fresh scratch on new gesture').toBe(false);
+
+      keyboardSensor.cancel();
+      draggable.destroy();
+      keyboardSensor.destroy();
+      el.remove();
+    });
+
+    it('should reset predicate data (calling onReset) when the start predicate is swapped via updateSettings', () => {
+      let resetCount = 0;
+      const el = createTestElement();
+      const keyboardSensor = new KeyboardSensor(el, { moveDistance: 1 });
+      const draggable = new Draggable([keyboardSensor], {
+        elements: () => [el],
+        startPredicate: ({ predicateData }) => {
+          predicateData.onReset = () => {
+            ++resetCount;
+          };
+          return undefined; // pending
+        },
+      });
+
+      // Start a pending gesture so the scratch holds an onReset.
+      focusElement(el);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expectWithContext(resetCount, 'no reset before swap').toBe(0);
+
+      // Swapping the predicate must release the in-flight predicate data.
+      draggable.updateSettings({ startPredicate: () => true });
+      expectWithContext(resetCount, 'onReset fired on predicate swap').toBe(1);
+
+      keyboardSensor.cancel();
+      draggable.destroy();
+      keyboardSensor.destroy();
+      el.remove();
+    });
+
+    it('should keep the resolving sensor predicate data until the drag ends, then reset it (calling onReset) on stop()', () => {
+      let resetCount = 0;
+      const el = createTestElement();
+      const keyboardSensor = new KeyboardSensor(el, { moveDistance: 1 });
+      const draggable = new Draggable([keyboardSensor], {
+        elements: () => [el],
+        startPredicate: ({ predicateData }) => {
+          predicateData.onReset = () => {
+            ++resetCount;
+          };
+          return true; // resolve immediately
+        },
+      });
+
+      // Start → resolves into an active drag. The resolving sensor keeps its
+      // predicate data (its teardown is deferred to drag end).
+      focusElement(el);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expectWithContext(draggable.drag, 'drag active after start').not.toBe(null);
+      expectWithContext(resetCount, 'onReset not fired while drag active').toBe(0);
+
+      // A direct stop() must tear the predicate data down (the single drag-end
+      // chokepoint), not leave it lingering.
+      draggable.stop();
+      expectWithContext(resetCount, 'onReset fired on stop()').toBe(1);
+
       draggable.destroy();
       keyboardSensor.destroy();
       el.remove();

@@ -129,7 +129,9 @@ export function useDroppable({
   // Handle accept change.
   useIsomorphicLayoutEffect(() => {
     if (!droppable) return;
-    droppable.accept = accept || DroppableDefaultSettings.accept;
+    const next = accept ?? DroppableDefaultSettings.accept;
+    if (droppable.accept === next) return;
+    droppable.accept = next;
     dndObserverRef.current?.clearTargets();
     dndObserverRef.current?.detectCollisions();
   }, [droppable, accept]);
@@ -143,7 +145,9 @@ export function useDroppable({
   // Handle computeClientRect change.
   useIsomorphicLayoutEffect(() => {
     if (!droppable) return;
-    droppable.computeClientRect = computeClientRect || DroppableDefaultSettings.computeClientRect;
+    const next = computeClientRect ?? DroppableDefaultSettings.computeClientRect;
+    if (droppable.computeClientRect === next) return;
+    droppable.computeClientRect = next;
     droppable.updateClientRect();
     dndObserverRef.current?.detectCollisions();
   }, [droppable, computeClientRect]);

@@ -16,8 +16,6 @@ function DraggableBox() {
     elements: () => (element ? [element] : []),
   }));
 
-  // Callbacks do not need special handling — the hook stores a reference
-  // to the latest callback internally.
   useDraggableCallback(draggable, DraggableEventType.Start, (drag, draggable) => {
     console.log('Drag started', drag, draggable);
   });
@@ -83,13 +81,11 @@ The event type to listen for. See [Draggable events](/draggable.html#events) for
 type callback = MaybeAccessor<DraggableEventCallback<S, K> | undefined>;
 ```
 
-The callback function to call when the event occurs. If `undefined`, no listener is attached. Accepts a plain value or an accessor function that returns the callback.
+Pass a handler or an accessor that returns the current handler. The hook calls zero-argument functions only when an event arrives. If the function returns another function, the hook forwards the event to it. A regular handler should return nothing.
 
-> [!IMPORTANT]
-> Callbacks do not need special handling. The hook stores a reference to the latest callback internally.
+Pass `undefined` to skip subscribing. An accessor can return `undefined` to ignore the current event.
 
-- Optional.
-- Default is `undefined`.
+A `destroy` handler receives the event when the same component owns and disposes the instance. If the component subscribes to an external instance, unmounting removes the subscription and leaves that instance alone.
 
 ## Return Value
 
@@ -104,20 +100,20 @@ This hook does not return a value.
 ### MaybeAccessor
 
 ```ts
-// Import
 import type { MaybeAccessor } from 'dragdoll-solid';
+```
 
-// Type
+```ts
 type MaybeAccessor<T> = T | Accessor<T>;
 ```
 
 ### DraggableEventCallback
 
 ```ts
-// Import
 import type { DraggableEventCallback } from 'dragdoll';
+```
 
-// Type — see Draggable events for the full callback signatures.
+```ts
 type DraggableEventCallback<
   S extends Sensor = Sensor,
   K extends keyof DraggableEventCallbacks<S> = keyof DraggableEventCallbacks<S>,
@@ -129,4 +125,3 @@ type DraggableEventCallback<
 - The hook automatically unsubscribes when the component unmounts or when dependencies change.
 - The `callback` parameter accepts a `MaybeAccessor`, so you can pass either a plain function or an accessor that returns a function. This lets you derive handlers from signals or stores.
 - If the resolved `draggable` is `null`, the callback is ignored until the instance exists.
-- Settings can be passed as plain objects or accessor functions — no memoization is needed.

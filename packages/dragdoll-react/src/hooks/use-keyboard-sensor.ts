@@ -1,6 +1,7 @@
 import type { KeyboardSensorEvents, KeyboardSensorSettings } from 'dragdoll/sensors/keyboard';
 import { KeyboardSensor, KeyboardSensorDefaultSettings } from 'dragdoll/sensors/keyboard';
 import { useRef, useState } from 'react';
+import { getSensorSettingsChanges } from '../utils/get-sensor-settings-changes.js';
 import { useCallbackStable } from './use-callback-stable.js';
 import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect.js';
 import { useMemoStable } from './use-memo-stable.js';
@@ -26,8 +27,9 @@ export function useKeyboardSensor<E extends KeyboardSensorEvents = KeyboardSenso
 
   const sensorRef = useRef<KeyboardSensor<E> | null>(sensor);
 
-  const settingsRef = useRef(settings as Partial<KeyboardSensorSettings<E>> | undefined);
-  settingsRef.current = settings as Partial<KeyboardSensorSettings<E>> | undefined;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const appliedSettingsRef = useRef(settings);
 
   useSensorCallback(sensor, 'start', onStart);
   useSensorCallback(sensor, 'move', onMove);
@@ -45,6 +47,7 @@ export function useKeyboardSensor<E extends KeyboardSensorEvents = KeyboardSenso
     }
 
     const newSensor = new KeyboardSensor<E>(node, settingsRef.current);
+    appliedSettingsRef.current = settingsRef.current;
     sensorRef.current = newSensor;
     setSensor(newSensor);
   }, []);
@@ -86,22 +89,18 @@ export function useKeyboardSensor<E extends KeyboardSensorEvents = KeyboardSenso
     return destroySensor;
   }, [element, createSensor, destroySensor]);
 
-  // Handle settings change.
+  // Apply only changes since construction or the last settings update.
   useIsomorphicLayoutEffect(() => {
-    if (!sensor) return;
-
-    sensor.updateSettings({
-      moveDistance: settings?.moveDistance ?? KeyboardSensorDefaultSettings.moveDistance,
-      cancelOnBlur: settings?.cancelOnBlur ?? KeyboardSensorDefaultSettings.cancelOnBlur,
-      cancelOnVisibilityChange:
-        settings?.cancelOnVisibilityChange ??
-        KeyboardSensorDefaultSettings.cancelOnVisibilityChange,
-      startPredicate: settings?.startPredicate ?? KeyboardSensorDefaultSettings.startPredicate,
-      movePredicate: settings?.movePredicate ?? KeyboardSensorDefaultSettings.movePredicate,
-      cancelPredicate: settings?.cancelPredicate ?? KeyboardSensorDefaultSettings.cancelPredicate,
-      endPredicate: settings?.endPredicate ?? KeyboardSensorDefaultSettings.endPredicate,
-    });
-  }, [sensor, settings]);
+    const current = sensorRef.current;
+    if (!current) return;
+    const changes = getSensorSettingsChanges(
+      KeyboardSensorDefaultSettings,
+      appliedSettingsRef.current,
+      settings,
+    );
+    appliedSettingsRef.current = settings;
+    if (changes) current.updateSettings(changes);
+  }, [settings]);
 
   return useMemoStable(() => {
     return [sensor, setRef] as const;

@@ -14,7 +14,7 @@ new Draggable([pointerSensor], {
 
 **How it works:** The [`Draggable`](/draggable) tracks sensor movement and applies a CSS `transform` to the element on each frame. No reparenting, no cloning. The element stays in its original DOM position.
 
-**When to use:** Most drag scenarios. The simplest pattern with zero overhead.
+**When to use:** Most drag scenarios. It needs no extra DOM nodes.
 
 **Examples:** [Basic](/examples#draggable-basic), [Auto Scroll](/examples#draggable-auto-scroll-transforms), [Locked Axis](/examples#draggable-locked-axis), [Snap To Grid](/examples#draggable-snap-to-grid), [Containment](/examples#draggable-containment), [Combined Modifiers](/examples#draggable-combined-modifiers), [Center To Pointer](/examples#draggable-center-to-pointer), [Drag Handle](/examples#draggable-drag-handle).
 
@@ -163,7 +163,7 @@ Each returned element gets its own [`DraggableDragItem`](/draggable-drag-item) w
 
 Any pattern can add `container` to escape overflow (which adds end alignment for patterns 1 and 3). Any pattern can return multiple elements.
 
-**Start with Pattern 1 (Direct Drag).** It's the simplest and has zero overhead. Only reach for the other patterns when you need a visible placeholder or a custom preview.
+**Start with Pattern 1 (Direct Drag).** It moves the original without creating extra DOM nodes. Only reach for the other patterns when you need a visible placeholder or a custom preview.
 
 ## End Alignment with `getLocalOffset`
 

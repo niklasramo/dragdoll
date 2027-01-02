@@ -1,8 +1,9 @@
 import type { DndObserver } from 'dragdoll/dnd-observer';
 import type { DroppableOptions } from 'dragdoll/droppable';
-import { Droppable as DroppableCore } from 'dragdoll/droppable';
-import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { Droppable as DroppableCore, DroppableDefaultSettings } from 'dragdoll/droppable';
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { isServer } from 'solid-js/web';
+import { createElementRef } from '../utils/create-element-ref.js';
 import type { MaybeAccessor } from '../utils/maybe-accessor.js';
 import { resolveMaybeAccessor } from '../utils/maybe-accessor.js';
 import { useDndObserverContext } from './use-dnd-observer-context.js';
@@ -43,16 +44,12 @@ export function useDroppable(settingsInput?: MaybeAccessor<UseDroppableSettings 
 
   const createDroppableInstance = (node: HTMLElement | SVGSVGElement) => {
     destroyDroppable();
-    const options: DroppableOptions = {
-      id: idAccessor(),
-      accept: acceptAccessor(),
-      data: dataAccessor(),
-      computeClientRect: computeClientRectAccessor(),
-    };
+    // Only the element and id control the lifetime of the instance.
+    const options = untrack(resolvedSettings);
     const instance = new DroppableCore(node, options);
     droppableRef = instance;
-    appliedId = options.id;
-    const observer = effectiveObserver();
+    appliedId = options?.id;
+    const observer = untrack(effectiveObserver);
     if (observer) observer.addDroppables([instance]);
     appliedObserver = observer;
     setDroppable(instance);
@@ -80,10 +77,9 @@ export function useDroppable(settingsInput?: MaybeAccessor<UseDroppableSettings 
   });
 
   createEffect(() => {
-    const droppable = droppableRef;
-    if (!droppable) return;
     const nextId = idAccessor();
-    if (appliedId === nextId) return;
+    const droppable = droppableRef;
+    if (!droppable || appliedId === nextId) return;
     if (droppable.element) createDroppableInstance(droppable.element);
   });
 
@@ -99,9 +95,9 @@ export function useDroppable(settingsInput?: MaybeAccessor<UseDroppableSettings 
   });
 
   createEffect(() => {
+    const nextAccept = acceptAccessor() ?? DroppableDefaultSettings.accept;
     const droppable = droppableRef;
-    if (!droppable) return;
-    const nextAccept = acceptAccessor() || (() => true);
+    if (!droppable || droppable.accept === nextAccept) return;
     droppable.accept = nextAccept;
     // Clear stale targets and re-run collision detection when
     // the accept option changes.
@@ -110,23 +106,20 @@ export function useDroppable(settingsInput?: MaybeAccessor<UseDroppableSettings 
   });
 
   createEffect(() => {
-    const droppable = droppableRef;
-    if (!droppable) return;
-    droppable.data = dataAccessor() || {};
+    const data = dataAccessor();
+    if (droppableRef) droppableRef.data = data ?? {};
   });
 
   createEffect(() => {
+    const compute = computeClientRectAccessor() ?? DroppableDefaultSettings.computeClientRect;
     const droppable = droppableRef;
-    if (!droppable) return;
-    const nextComputeClientRect = computeClientRectAccessor();
-    if (nextComputeClientRect) {
-      droppable.computeClientRect = nextComputeClientRect;
-    }
+    if (!droppable || droppable.computeClientRect === compute) return;
+    droppable.computeClientRect = compute;
     droppable.updateClientRect();
     appliedObserver?.detectCollisions();
   });
 
   onCleanup(destroyDroppable);
 
-  return [droppable, setRef] as const;
+  return [droppable, createElementRef(setRef)] as const;
 }

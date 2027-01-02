@@ -11,15 +11,13 @@ import { BaseSensor } from 'dragdoll/sensors/base';
 // you double-click the provided target element.
 class DoubleClickHopSensor extends BaseSensor {
   private hopDistance: number;
-  private target: Document | HTMLElement;
-  private timerId: number | null;
+  private target: HTMLElement;
   private onDoubleClickBound: (e: MouseEvent) => void;
 
-  constructor(hopDistance = 50, target: Document | HTMLElement = document) {
+  constructor(hopDistance = 50, target: HTMLElement = document.body) {
     super();
     this.hopDistance = hopDistance;
     this.target = target;
-    this.timerId = null;
     this.onDoubleClickBound = this.onDoubleClick.bind(this);
     target.addEventListener('dblclick', this.onDoubleClickBound);
   }
@@ -43,7 +41,6 @@ class DoubleClickHopSensor extends BaseSensor {
 
   destroy() {
     if (this.isDestroyed) return;
-    if (this.timerId !== null) window.clearTimeout(this.timerId);
     this.target.removeEventListener('dblclick', this.onDoubleClickBound);
     super.destroy();
   }
@@ -59,8 +56,8 @@ hopSensor.on('end', (e) => console.log('end', e.x, e.y));
 ## Class
 
 ```ts
-class BaseSensor<E extends BaseSensorEvents = BaseSensorEvents> implements Sensor<E> {
-  constructor() {}
+declare class BaseSensor<E extends BaseSensorEvents = BaseSensorEvents> {
+  constructor();
 }
 ```
 
@@ -169,12 +166,12 @@ baseSensor.destroy();
 
 ## Protected Methods
 
-These methods are not meant to be exposed publicly, but they are available for any class that extends this class. You can use them to control the drag process.
+Call these methods from a `BaseSensor` subclass. The exported type `BaseSensorDataArg<T>` omits `startX`, `startY`, `deltaX` and `deltaY` from the event type. The base class fills those fields on the supplied object before emitting it.
 
 ### \_start
 
 ```ts
-type _start = (data: SensorStartEvent) => void;
+type _start = (data: BaseSensorDataArg<E['start']>) => void;
 ```
 
 Protected method, which starts the drag process and emits drag [start event](/sensor#sensorstartevent) with the provided data.
@@ -182,13 +179,13 @@ Protected method, which starts the drag process and emits drag [start event](/se
 **Example**
 
 ```ts
-baseSensor._start({ type: 'start', x: 100, y: 200 });
+this._start({ type: 'start', x: 100, y: 200 });
 ```
 
 ### \_move
 
 ```ts
-type _move = (data: SensorMoveEvent) => void;
+type _move = (data: BaseSensorDataArg<E['move']>) => void;
 ```
 
 Protected method, which emits drag [move event](/sensor#sensormoveevent) with the provided data.
@@ -196,13 +193,13 @@ Protected method, which emits drag [move event](/sensor#sensormoveevent) with th
 **Example**
 
 ```ts
-baseSensor._move({ type: 'move', x: 100, y: 200 });
+this._move({ type: 'move', x: 100, y: 200 });
 ```
 
 ### \_end
 
 ```ts
-type _end = (data: SensorEndEvent) => void;
+type _end = (data: BaseSensorDataArg<E['end']>) => void;
 ```
 
 Protected method, which ends the drag process and emits drag [end event](/sensor#sensorendevent) with the provided data.
@@ -210,13 +207,13 @@ Protected method, which ends the drag process and emits drag [end event](/sensor
 **Example**
 
 ```ts
-baseSensor._end({ type: 'end', x: 100, y: 200 });
+this._end({ type: 'end', x: 100, y: 200 });
 ```
 
 ### \_cancel
 
 ```ts
-type _cancel = (data: SensorCancelEvent) => void;
+type _cancel = (data: BaseSensorDataArg<E['cancel']>) => void;
 ```
 
 Protected method, which cancels the drag process and emits drag [cancel event](/sensor#sensorcancelevent) with the provided data.
@@ -224,13 +221,13 @@ Protected method, which cancels the drag process and emits drag [cancel event](/
 **Example**
 
 ```ts
-baseSensor._cancel({ type: 'cancel', x: 100, y: 200 });
+this._cancel({ type: 'cancel', x: 100, y: 200 });
 ```
 
 ## Events
 
 > [!NOTE]
-> To minimize memory allocations, event data objects are pooled and mutated between events. Treat them as read-only and do not store them for later use. If you need to persist the data, extract the specific values you need or clone the object.
+> Sensors can reuse event objects and update them in place. Treat each event as read-only and copy any values you need after the callback returns.
 
 BaseSensor emits the default sensor events as described in the [Sensor Events](/sensor#events) documentation.
 
@@ -239,10 +236,10 @@ BaseSensor emits the default sensor events as described in the [Sensor Events](/
 ### BaseSensorDragData
 
 ```ts
-// Import
 import type { BaseSensorDragData } from 'dragdoll/sensors/base';
+```
 
-// Interface
+```ts
 interface BaseSensorDragData {
   readonly startX: number;
   readonly startY: number;
@@ -256,10 +253,10 @@ interface BaseSensorDragData {
 ### BaseSensorStartEvent
 
 ```ts
-// Import
 import type { BaseSensorStartEvent } from 'dragdoll/sensors/base';
+```
 
-// Interface
+```ts
 interface BaseSensorStartEvent {
   type: 'start';
   startX: number;
@@ -274,10 +271,10 @@ interface BaseSensorStartEvent {
 ### BaseSensorMoveEvent
 
 ```ts
-// Import
 import type { BaseSensorMoveEvent } from 'dragdoll/sensors/base';
+```
 
-// Interface
+```ts
 interface BaseSensorMoveEvent {
   type: 'move';
   startX: number;
@@ -292,10 +289,10 @@ interface BaseSensorMoveEvent {
 ### BaseSensorCancelEvent
 
 ```ts
-// Import
 import type { BaseSensorCancelEvent } from 'dragdoll/sensors/base';
+```
 
-// Interface
+```ts
 interface BaseSensorCancelEvent {
   type: 'cancel';
   startX: number;
@@ -310,10 +307,10 @@ interface BaseSensorCancelEvent {
 ### BaseSensorEndEvent
 
 ```ts
-// Import
 import type { BaseSensorEndEvent } from 'dragdoll/sensors/base';
+```
 
-// Interface
+```ts
 interface BaseSensorEndEvent {
   type: 'end';
   startX: number;
@@ -328,10 +325,10 @@ interface BaseSensorEndEvent {
 ### BaseSensorDestroyEvent
 
 ```ts
-// Import
 import type { BaseSensorDestroyEvent } from 'dragdoll/sensors/base';
+```
 
-// Interface
+```ts
 interface BaseSensorDestroyEvent {
   type: 'destroy';
 }
@@ -340,10 +337,10 @@ interface BaseSensorDestroyEvent {
 ### BaseSensorEvents
 
 ```ts
-// Import
 import type { BaseSensorEvents } from 'dragdoll/sensors/base';
+```
 
-// Interface
+```ts
 interface BaseSensorEvents {
   start: BaseSensorStartEvent;
   move: BaseSensorMoveEvent;

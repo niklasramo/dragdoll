@@ -1,19 +1,19 @@
 import { Draggable, DraggableEventType } from 'dragdoll/draggable';
 import { PointerSensor } from 'dragdoll/sensors/pointer';
-import { useDraggableCallback } from 'dragdoll-solid';
+import { useDraggable, useDraggableCallback } from 'dragdoll-solid';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestElement } from './utils/create-test-element.js';
 import { flush } from './utils/flush.js';
 
-function emitDraggableEvent(draggable: Draggable, type: string, ...args: any[]) {
+function emitDraggableEvent(draggable: Draggable<PointerSensor>, type: string, ...args: any[]) {
   (draggable as any)._emitter.emit(type, ...args);
 }
 
 describe('useDraggableCallback', () => {
   let testEl: HTMLElement;
   let sensor: PointerSensor;
-  let draggable: Draggable;
+  let draggable: Draggable<PointerSensor>;
 
   beforeEach(() => {
     testEl = createTestElement();
@@ -27,6 +27,16 @@ describe('useDraggableCallback', () => {
     testEl.remove();
   });
 
+  it('observes draggable destruction in the same owner', () => {
+    const destroy = vi.fn();
+    const dispose = createRoot((dispose) => {
+      useDraggableCallback(useDraggable([() => sensor]), 'destroy', destroy);
+      return dispose;
+    });
+    dispose();
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
   it('should subscribe when draggable and callback are provided', async () => {
     let dispose!: () => void;
     const onStart = vi.fn();
@@ -37,6 +47,7 @@ describe('useDraggableCallback', () => {
     });
 
     await flush();
+    expect(onStart).not.toHaveBeenCalled();
     emitDraggableEvent(draggable, DraggableEventType.Start, {} as any, draggable);
     expect(onStart).toHaveBeenCalledTimes(1);
     dispose();

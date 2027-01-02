@@ -38,7 +38,7 @@ function DraggableItem() {
 
 ```ts
 function useKeyboardSensor<E extends KeyboardSensorEvents = KeyboardSensorEvents>(
-  settings?: Partial<KeyboardSensorSettings<E>>,
+  settings?: UseKeyboardSensorSettings<E>,
   element?: Element | null,
 ): readonly [KeyboardSensor<E> | null, (node: Element | null) => void];
 ```
@@ -48,13 +48,12 @@ function useKeyboardSensor<E extends KeyboardSensorEvents = KeyboardSensorEvents
 ### settings
 
 ```ts
-type settings = Partial<KeyboardSensorSettings<E>>;
+type settings = UseKeyboardSensorSettings<E>;
 ```
 
 Configuration settings for the keyboard sensor. See core [KeyboardSensor settings](/keyboard-sensor#settings) for all available settings.
 
-> [!WARNING]
-> You **MUST** memoize the settings object (e.g. with `useMemo`) to prevent unnecessary re-evaluations and performance issues.
+Pass a new settings object to change options. The hook compares individual sensor options and restores defaults for omitted or `undefined` values. Event callbacks update separately. Memoization is optional.
 
 In addition to the core settings, the following event callback props are supported:
 
@@ -110,7 +109,7 @@ A callback function that is called when the sensor is destroyed. Optional.
 type element = Element | null;
 ```
 
-The element to attach the sensor to. If you want to attach the sensor to an element that is not managed by React, you can provide the element as the second parameter to the hook. In other cases it's recommended to always use the callback ref which is returned from the hook as the second value in the array.
+Use the returned ref for a React element, or pass an explicit target as the second argument. Providing a target disables the ref callback. Passing `null` explicitly creates a document-level keyboard sensor with no associated element. Provide a custom `startPredicate` because the default requires a focused element.
 
 - Optional.
 - Default: `undefined`.
@@ -132,8 +131,8 @@ Returns a read-only array with two elements:
 
 - The sensor instance is automatically destroyed when the component unmounts.
 - Settings can be updated dynamically and will be applied to the sensor.
-- If the element changes, the sensor is recreated with the new element.
-- The sensor will be `null` initially until an element is attached.
+- Changing the explicit target recreates the sensor. Passing `null` to the ref detaches it and destroys the sensor.
+- The first render returns `null` for the sensor.
 - Make sure the element is focusable (e.g. with `tabIndex={0}`).
 
 ## Types
@@ -141,10 +140,10 @@ Returns a read-only array with two elements:
 ### UseKeyboardSensorSettings
 
 ```ts
-// Import
 import type { UseKeyboardSensorSettings } from 'dragdoll-react';
+```
 
-// Interface
+```ts
 interface UseKeyboardSensorSettings<
   E extends KeyboardSensorEvents = KeyboardSensorEvents,
 > extends Partial<KeyboardSensorSettings<E>> {
