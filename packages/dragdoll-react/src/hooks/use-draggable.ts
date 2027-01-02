@@ -145,7 +145,7 @@ export function useDraggable<S extends Sensor = Sensor>(
             }
             const exitTimeout = dragPreviewExitTimeoutRef.current || 0;
 
-            if (exitTimeout > 0) {
+            if (exitTimeout > 0 && !data.draggable.isDestroyed) {
               // Set data-exiting attribute on proxies for CSS
               // targeting.
               for (const el of proxies) el.dataset.exiting = 'true';
@@ -156,12 +156,14 @@ export function useDraggable<S extends Sensor = Sensor>(
                 if (cleaned) return;
                 cleaned = true;
                 clearTimeout(fallbackTimer);
+                data.draggable.off('destroy', listenerId);
                 dragPreviewStore.remove(data.draggable);
                 setTimeout(() => {
                   for (const el of proxies) el.remove();
                 }, 0);
               };
               const fallbackTimer = setTimeout(cleanup, exitTimeout);
+              data.draggable.on('destroy', cleanup, listenerId);
 
               // Transition the store entry to exiting state.
               dragPreviewStore.startExiting(data.draggable, cleanup);
@@ -174,7 +176,6 @@ export function useDraggable<S extends Sensor = Sensor>(
             }
 
             data.draggable.off('end', listenerId);
-            data.draggable.off('destroy', listenerId);
           };
           const listenerId = Symbol();
           data.drag['_onStartResolved'] = (started) => {
@@ -184,7 +185,6 @@ export function useDraggable<S extends Sensor = Sensor>(
               return;
             }
             data.draggable.on('end', onDragEnd, listenerId);
-            data.draggable.on('destroy', onDragEnd, listenerId);
             dragPreviewStore.add(data.draggable, sources, proxies);
           };
 

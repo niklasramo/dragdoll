@@ -154,7 +154,7 @@ export function useDraggable<E extends readonly (Accessor<Sensor | null> | null)
             }
             const exitTimeout = untrack(getSettings)?.dragPreviewExitTimeout || 0;
 
-            if (exitTimeout > 0) {
+            if (exitTimeout > 0 && !data.draggable.isDestroyed) {
               for (const el of proxies) el.dataset.exiting = 'true';
 
               let cleaned = false;
@@ -162,12 +162,14 @@ export function useDraggable<E extends readonly (Accessor<Sensor | null> | null)
                 if (cleaned) return;
                 cleaned = true;
                 clearTimeout(fallbackTimer);
+                data.draggable.off('destroy', listenerId);
                 dragPreviewStore.remove(data.draggable);
                 setTimeout(() => {
                   for (const el of proxies) el.remove();
                 }, 0);
               };
               const fallbackTimer = setTimeout(cleanup, exitTimeout);
+              data.draggable.on('destroy', cleanup, listenerId);
               dragPreviewStore.startExiting(data.draggable, cleanup);
             } else {
               dragPreviewStore.remove(data.draggable);
@@ -177,7 +179,6 @@ export function useDraggable<E extends readonly (Accessor<Sensor | null> | null)
             }
 
             data.draggable.off('end', listenerId);
-            data.draggable.off('destroy', listenerId);
           };
           const listenerId = Symbol();
           data.drag['_onStartResolved'] = (started) => {
@@ -187,7 +188,6 @@ export function useDraggable<E extends readonly (Accessor<Sensor | null> | null)
               return;
             }
             data.draggable.on('end', onDragEnd, listenerId);
-            data.draggable.on('destroy', onDragEnd, listenerId);
             dragPreviewStore.add(data.draggable, sources, proxies);
           };
 

@@ -1,7 +1,7 @@
 import type { DndObserverEventCallbacks, DndObserverOptions } from 'dragdoll/dnd-observer';
 import { DndObserver, DndObserverEventType } from 'dragdoll/dnd-observer';
 import type { CollisionData } from 'dragdoll/dnd-observer/collision-detector';
-import { createEffect, createMemo, onCleanup } from 'solid-js';
+import { createMemo, createRenderEffect, onCleanup } from 'solid-js';
 import { isServer } from 'solid-js/web';
 import type { MaybeAccessor } from '../utils/maybe-accessor.js';
 import { resolveMaybeAccessor } from '../utils/maybe-accessor.js';
@@ -44,7 +44,7 @@ export function useDndObserver<T extends CollisionData = CollisionData>(
     getCallback: () => DndObserverEventCallbacks<T>[K] | undefined,
   ) {
     const callback = createMemo(getCallback);
-    createEffect(() => {
+    createRenderEffect(() => {
       const observer = dndObserver();
       const listener = callback();
       if (observer.isDestroyed) return;

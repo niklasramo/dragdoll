@@ -13,6 +13,7 @@ it('renders each preview child once in context and tracks changes to the draggab
   document.body.append(target);
   const Context = createContext('missing');
   const [enabled, setEnabled] = createSignal(false);
+  let stop!: () => void;
   let renders = 0;
   function Child() {
     renders++;
@@ -24,8 +25,10 @@ it('renders each preview child once in context and tracks changes to the draggab
       elements: () => [item],
       dragPreview: true,
       dragPreviewContainer: target,
+      dragPreviewExitTimeout: 5000,
       sensorProcessingMode: 'immediate',
     });
+    stop = () => sensor()!.cancel();
     return (
       <Context.Provider value="ready">
         <DragPreview draggable={enabled() ? draggable() : null}>
@@ -42,10 +45,14 @@ it('renders each preview child once in context and tracks changes to the draggab
     const preview = target.querySelector('button')!;
     preview.focus();
     expect(document.activeElement).not.toBe(preview);
-    expect(target.querySelector<HTMLElement>('[data-drag-preview-proxy]')?.inert).toBe(true);
+    const proxy = target.querySelector<HTMLElement>('[data-drag-preview-proxy]')!;
+    expect(proxy.inert).toBe(true);
+    stop();
+    expect(proxy.dataset.exiting).toBe('true');
+    expect(proxy.querySelector('button')).toBe(preview);
     expect(renders).toBe(1);
     setEnabled(false);
-    expect(target.textContent).toBe('');
+    expect(proxy.textContent).toBe('');
   } finally {
     dispose();
     await flush();
@@ -90,6 +97,34 @@ it('skips unrelated preview updates and switches subscriptions immediately', asy
   }
 });
 
+it.each(['active', 'exiting'])('removes an %s preview on destroy', async (phase) => {
+  const item = createTestElement();
+  const { preview, sensor, dispose } = createRoot((dispose) => {
+    const [sensor] = usePointerSensor(undefined, item);
+    const draggable = useDraggable([sensor], {
+      elements: () => [item],
+      dragPreview: true,
+      dragPreviewExitTimeout: 5000,
+      sensorProcessingMode: 'immediate',
+    });
+    return { preview: useDragPreview(draggable), sensor, dispose };
+  });
+  try {
+    item.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 12 }));
+    if (phase === 'exiting') sensor()!.cancel();
+    const { draggable, proxies } = preview()!;
+    expect(proxies[0].isConnected).toBe(true);
+    draggable.destroy();
+    expect(preview()).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(proxies[0].isConnected).toBe(false);
+  } finally {
+    preview()?.done();
+    dispose();
+    item.remove();
+  }
+});
+
 it('keeps the active preview when a previous exit completes', async () => {
   const item = createTestElement();
   const { preview, sensor, dispose } = createRoot((dispose) => {
@@ -122,9 +157,11 @@ it('keeps the active preview when a previous exit completes', async () => {
   }
 });
 
-it('provides the active preview item and clears it during exit', async () => {
+it('runs the render function only on start and exit while keeping JSX reactive', async () => {
   const item = createTestElement();
   const phases: string[] = [];
+  const [label, setLabel] = createSignal('before');
+  let content!: HTMLSpanElement;
   let stop!: () => void;
   let finish!: () => void;
   const dispose = render(() => {
@@ -139,19 +176,23 @@ it('provides the active preview item and clears it during exit', async () => {
     return (
       <DragPreview draggable={draggable}>
         {(props) => {
-          phases.push(props.exiting ? 'exit' : 'active');
+          phases.push((props.exiting ? 'exit ' : 'active ') + label());
           if (props.exiting) expect(props.item).toBeNull();
           else expect(props.item).toBe(draggable()!.drag!.items[0]);
           finish = props.done;
-          return <span>preview</span>;
+          return <span ref={(el) => (content = el)}>{label()}</span>;
         }}
       </DragPreview>
     );
   }, item);
   try {
     item.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 21 }));
+    const initial = content;
+    setLabel('after');
+    expect(content).toBe(initial);
+    expect(content.textContent).toBe('after');
     stop();
-    expect(phases).toEqual(['active', 'exit']);
+    expect(phases).toEqual(['active before', 'exit after']);
   } finally {
     finish?.();
     dispose();

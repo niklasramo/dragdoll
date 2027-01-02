@@ -110,7 +110,21 @@ ticker.once(tickerPhases.write, () => {
 });
 ```
 
-To use an existing `AutoTicker`, call `setTicker(newTicker, { read, write })` with its phase symbols before starting any drags or scheduling work. This changes the shared ticker for all DragDoll instances. It does not move callbacks already scheduled on the old ticker.
+To use an existing Tikki `AutoTicker`, pass its read and write phase symbols to `setTicker` before starting any drags or scheduling work. Both symbols must belong to the ticker, with the read phase before the write phase. Other phases can run between them.
+
+```ts
+import { setTicker } from 'dragdoll';
+import { AutoTicker } from 'tikki';
+
+const read = Symbol('read');
+const update = Symbol('update');
+const write = Symbol('write');
+const appTicker = new AutoTicker({ phases: [read, update, write] });
+
+setTicker(appTicker, { read, write });
+```
+
+This changes the shared ticker for all DragDoll instances. Callbacks already scheduled on the old ticker stay there.
 
 ## Callback Errors
 

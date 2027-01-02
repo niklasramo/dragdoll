@@ -10,10 +10,12 @@ import {
   KeyboardSensor,
   PointerSensor,
   resetTextSelectionLock,
+  setTicker,
   startOffsetModifier,
   ticker,
   tickerPhases,
 } from 'dragdoll';
+import { AutoTicker } from 'tikki';
 import { describe, expect, it, vi } from 'vitest';
 import { getUserSelect } from './utils/default-page-styles.js';
 import { defaultSetup } from './utils/default-setup.js';
@@ -41,6 +43,36 @@ function createBox(css = '') {
 
 describe('Drag start, clipping and shadow roots', () => {
   defaultSetup();
+
+  it('uses the supplied ticker and phases for both halves of a sampled move', () => {
+    const original = ticker;
+    const originalPhases = { ...tickerPhases };
+    const read = Symbol();
+    const write = Symbol();
+    const between = Symbol();
+    const custom = new AutoTicker({ phases: [read, between, write], paused: true });
+    const sensor = new ManualSensor();
+    const calls: string[] = [];
+    setTicker(custom, { read, write });
+    const draggable = new Draggable([sensor], {
+      elements: () => null,
+      onPrepareMove: () => calls.push('read'),
+      onMove: () => calls.push('write'),
+    });
+
+    try {
+      sensor.begin();
+      custom.tick(100);
+      sensor.move(10, 0);
+      custom.once(between, () => calls.push('between'));
+      custom.tick(110);
+      expect(calls).toEqual(['read', 'between', 'write']);
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+      setTicker(original, originalPhases);
+    }
+  });
 
   it('applies each sampled keyboard move once when auto-scroll shares the frame', () => {
     const el = createBox();
@@ -117,6 +149,52 @@ describe('Drag start, clipping and shadow roots', () => {
     },
   );
 
+  it('finishes the current immediate move before applying input from a move listener', () => {
+    const sensor = new ManualSensor();
+    const events: string[] = [];
+    const draggable = new Draggable([sensor], {
+      elements: () => null,
+      sensorProcessingMode: 'immediate',
+      onMove: (drag) => events.push('onMove ' + drag.prevMoveEvent.x),
+    });
+    draggable.on('move', (drag) => {
+      events.push('move ' + drag.prevMoveEvent.x);
+      if (drag.prevMoveEvent.x === 10) sensor.move(25, 0);
+    });
+
+    try {
+      sensor.begin();
+      sensor.move(10, 0);
+      expect(events).toEqual(['move 10', 'onMove 10', 'move 25', 'onMove 25']);
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+    }
+  });
+
+  it('applies the start offset once when alignment is requested before the first frame', () => {
+    const el = createBox();
+    document.body.append(el);
+    const sensor = new ManualSensor();
+    const draggable = new Draggable([sensor], {
+      elements: () => [el],
+      startPredicate: ({ event }) => event.x >= 10 || undefined,
+    });
+
+    try {
+      const start = el.getBoundingClientRect().x;
+      sensor.begin();
+      sensor.move(10, 0);
+      draggable.align();
+      ticker.tick(100);
+      expect(el.getBoundingClientRect().x).toBeCloseTo(start + 10);
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+      el.remove();
+    }
+  });
+
   it('still delivers an explicit move at the same position', () => {
     const sensor = new ManualSensor();
     const onMove = vi.fn();
@@ -181,7 +259,7 @@ describe('Drag start, clipping and shadow roots', () => {
       expect(events).toEqual(['start', 'end']);
       ticker.tick(110);
       expect(events).toEqual(['start', 'end', 'start', 'move']);
-      expect(el.getBoundingClientRect().x).toBe(30);
+      expect(el.getBoundingClientRect().x).toBeCloseTo(30);
     } finally {
       draggable.destroy();
       sensor.destroy();

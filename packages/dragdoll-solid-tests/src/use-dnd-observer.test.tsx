@@ -1,4 +1,5 @@
 import { DndObserver, DndObserverEventType } from 'dragdoll/dnd-observer';
+import { Droppable } from 'dragdoll/droppable';
 import { useDndObserver } from 'dragdoll-solid';
 import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,21 @@ function emitObserverEvent(observer: DndObserver, type: string, ...args: any[]) 
 
 describe('useDndObserver', () => {
   describe('lifecycle', () => {
+    it('reports droppables registered synchronously during setup', () => {
+      const drop = new Droppable(document.createElement('div'));
+      const onAddDroppables = vi.fn();
+      createRoot((dispose) => {
+        try {
+          const observer = useDndObserver({ onAddDroppables });
+          observer()!.addDroppables([drop]);
+          expect(onAddDroppables).toHaveBeenCalledOnce();
+        } finally {
+          dispose();
+          drop.destroy();
+        }
+      });
+    });
+
     it('should create a DndObserver instance on mount', () => {
       createRoot((dispose) => {
         const observer = useDndObserver();

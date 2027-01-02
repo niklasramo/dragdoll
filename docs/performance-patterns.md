@@ -99,6 +99,8 @@ const ELEMENT_MATRIX = IS_BROWSER ? new DOMMatrix() : null;
 
 ### 5. Bounded reuse in AutoScroll
 
+AutoScroll groups requests by scroll target in a map. Each target gets one action per frame, with at most one request per axis. This keeps grouping linear in the number of requests.
+
 AutoScroll uses two stacks of inactive objects. Acquire with `pop()` and allocate on a miss. Reset every object before deciding whether to retain it. Request reset fires `onStop` when needed, and action reset unlinks both axes. The caps of 200 requests and 20 actions only limit idle retention. They never limit concurrent scrolling. Destroy clears both stacks.
 
 ```ts
@@ -135,24 +137,20 @@ When observation ends, the detector trims the arena to at most 20 records and re
 
 ---
 
-### 7. `ObjectCache` – Validated Lazy Cache
+### 7. Per-drag measurement caches
 
 `DraggableDrag` owns the matrix and client offset caches. Its items share them, so an item can reuse a measurement made for another item in the same container. Use the coordinate element as the matrix key. A literal parent can be a `ShadowRoot`, and a slotted element can have a different layout parent.
 
 ```ts
 // DraggableDragItem._updateContainerMatrices()
 [this._elementContainerElement, this._dragContainerElement].forEach((container) => {
-  if (!this._matrixCache.isValid(container)) {
-    const matrices = this._matrixCache.get(container) || [new DOMMatrix(), new DOMMatrix()];
-    const [matrix, inverseMatrix] = matrices;
-    getWorldTransformMatrix(container, matrix);
-    resetMatrix(inverseMatrix).multiplySelf(matrix).invertSelf();
-    this._matrixCache.set(container, matrices);
-  }
+  if (this._matrixCache.has(container)) return;
+  const matrix = getWorldTransformMatrix(container);
+  this._matrixCache.set(container, [matrix, matrix.inverse()]);
 });
 ```
 
-`ObjectCache.invalidate()` marks entries stale while retaining reusable values. Ordinary scroll alignment adjusts `alignmentOffset` without invalidating these caches. A new drag starts with fresh caches.
+Each drag owns two maps. A cache hit skips the measurement. Ordinary scroll alignment adjusts `alignmentOffset` without changing the cached values. A new drag starts with fresh maps.
 
 ---
 
@@ -211,9 +209,11 @@ ticker.off(tickerPhases.read, this._listenerId);
 ticker.off(tickerPhases.write, this._listenerId);
 ```
 
+Set a custom ticker before scheduling work. Pass its read and write phase symbols to `setTicker` in the same order they run. The ticker can include other phases.
+
 Tikki 4 snapshots all phases at the start of each tick. Queue a read and its matching write together. Removing a listener cannot cancel a callback already in that snapshot. Check that the drag or scroll request is still active before applying its work.
 
-In sampled mode the ticker schedules a separate start and a coalesced move. While pending, the start predicate runs on every sensor start or move. Immediate mode runs each prepare/apply pair synchronously. Ending a drag completes any pending start and cancels queued moves. In both modes read the previous processed position in `preparemove`, before it is updated for `move`. If a sensor sends new input during preparation, preserve the current sample before updating `moveEvent` in place. Ordinary moves need no extra copy.
+In sampled mode the ticker schedules a separate start and a coalesced move. While pending, the start predicate runs on every sensor start or move. Immediate mode runs each prepare/apply pair synchronously. Ending a drag completes any pending start and cancels queued moves. In both modes read the previous processed position in `preparemove`, before it is updated for `move`. If a sensor sends new input during preparation, preserve the current sample before updating `moveEvent` in place. Ordinary moves need no extra copy. In immediate mode, finish the current write and its callbacks before processing any new input they send.
 
 #### Framework subscriptions and settings
 

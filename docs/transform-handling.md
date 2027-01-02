@@ -121,13 +121,9 @@ For each container (the element's original parent and the drag container), the l
 
 ```ts
 [this._elementContainerElement, this._dragContainerElement].forEach((container) => {
-  if (!this._matrixCache.isValid(container)) {
-    const matrices = this._matrixCache.get(container) || [new DOMMatrix(), new DOMMatrix()];
-    const [matrix, inverseMatrix] = matrices;
-    getWorldTransformMatrix(container, matrix);
-    resetMatrix(inverseMatrix).multiplySelf(matrix).invertSelf();
-    this._matrixCache.set(container, matrices);
-  }
+  if (this._matrixCache.has(container)) return;
+  const matrix = getWorldTransformMatrix(container);
+  this._matrixCache.set(container, [matrix, matrix.inverse()]);
 });
 ```
 
@@ -376,7 +372,7 @@ Falls back to a simple `dx`/`dy` if the determinant is near zero (degenerate/col
 
 Transform computations are expensive and the same values are often needed for multiple items in the same drag. The caching system avoids redundant work:
 
-- **Matrix cache** (`_matrixCache` on `DraggableDrag`): Stores `[worldMatrix, inverseWorldMatrix]` pairs keyed by coordinate element. A literal `ShadowRoot` maps to its host, while a currently slotted source maps through its exposed slot. The cache is shared across all `DraggableDragItem` instances in a drag and uses `ObjectCache` validation so matrices can be invalidated without reallocating them.
+- **Matrix cache** (`_matrixCache` on `DraggableDrag`): Stores `[worldMatrix, inverseWorldMatrix]` pairs keyed by coordinate element. A literal `ShadowRoot` maps to its host, while a currently slotted source maps through its exposed slot. All `DraggableDragItem` instances in a drag share this map. The next drag starts with a new map.
 - **Client offset cache** (`_clientOffsetCache`): Same pattern for offset container positions.
 - **Module-level singletons** reuse `ELEMENT_MATRIX` for positioning and `MATRIX` and `ORIGIN_MATRIX` for ancestor transforms. See [Performance Patterns #4](performance-patterns.md) for details.
 - **Resolver elements**: At most one detached compatibility resolver is retained per `Document` in
@@ -404,19 +400,19 @@ For the rare case where perspective-aware dragging is truly needed, a custom `ap
 
 ### What Is and Isn't Supported
 
-| Transform type | Supported |
-|---|---|
-| 2D `translate`, `translateX`, `translateY` | Yes |
-| 2D `rotate` | Yes |
-| 2D `scale`, `scaleX`, `scaleY` | Yes |
-| 2D `skew`, `skewX`, `skewY` | Yes |
-| Any nesting depth of 2D transforms | Yes |
-| `transform-origin` (2D and 3D) | Yes |
-| Element's own 3D transforms (preserved, not used for pointer tracking) | Yes |
-| `perspective` CSS property on ancestors | No |
-| `perspective()` function in `transform` | No |
-| 3D rotations on ancestors with `transform-style: flat` | No |
-| 3D rotations on ancestors with `transform-style: preserve-3d` (no perspective) | Partial |
+| Transform type                                                                 | Supported |
+| ------------------------------------------------------------------------------ | --------- |
+| 2D `translate`, `translateX`, `translateY`                                     | Yes       |
+| 2D `rotate`                                                                    | Yes       |
+| 2D `scale`, `scaleX`, `scaleY`                                                 | Yes       |
+| 2D `skew`, `skewX`, `skewY`                                                    | Yes       |
+| Any nesting depth of 2D transforms                                             | Yes       |
+| `transform-origin` (2D and 3D)                                                 | Yes       |
+| Element's own 3D transforms (preserved, not used for pointer tracking)         | Yes       |
+| `perspective` CSS property on ancestors                                        | No        |
+| `perspective()` function in `transform`                                        | No        |
+| 3D rotations on ancestors with `transform-style: flat`                         | No        |
+| 3D rotations on ancestors with `transform-style: preserve-3d` (no perspective) | Partial   |
 
 #### `perspective` CSS Property
 

@@ -258,5 +258,6 @@ interface UseDndObserverSettings<T extends CollisionData = CollisionData> {
 
 - The observer is destroyed automatically when the component is disposed.
 - Creating a new `collisionDetector` reference triggers recreation of the whole observer.
+- Callbacks are ready as soon as the hook returns, including for registrations made during component setup.
 - For reactive callbacks, pass a settings accessor that returns the current handlers.
 - SSR-safe: returns `() => null` on the server.

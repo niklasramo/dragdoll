@@ -9,9 +9,7 @@ import { getOffsetDiff } from '../utils/get-offset-diff.js';
 import { getStyle } from '../utils/get-style.js';
 import { getWorldTransformMatrix } from '../utils/get-world-transform-matrix.js';
 import { isMatrixWarped } from '../utils/is-matrix-warped.js';
-import type { ObjectCache } from '../utils/object-cache.js';
 import { parseTransformOrigin } from '../utils/parse-transform-origin.js';
-import { resetMatrix } from '../utils/reset-matrix.js';
 import { getFlatTreeParentElement, isShadowRoot } from '../utils/shadow-dom.js';
 import type { DragContainer, Draggable } from './draggable.js';
 import { InvalidDragItemError } from './invalid-drag-item-error.js';
@@ -82,8 +80,8 @@ export class DraggableDragItem<S extends Sensor = Sensor> {
   protected _nextSibling: ChildNode | null;
   protected _moveDiff: Point;
   protected _alignDiff: Point;
-  protected _matrixCache: ObjectCache<HTMLElement | SVGSVGElement, [DOMMatrix, DOMMatrix]>;
-  protected _clientOffsetCache: ObjectCache<HTMLElement | SVGSVGElement | Window | Document, Point>;
+  protected _matrixCache: Map<HTMLElement | SVGSVGElement, [DOMMatrix, DOMMatrix]>;
+  protected _clientOffsetCache: Map<HTMLElement | SVGSVGElement | Window | Document, Point>;
 
   // Preview hooks use these same checks before inserting any proxies.
   protected static _getElementContainer(element: HTMLElement | SVGSVGElement) {
@@ -267,13 +265,9 @@ export class DraggableDragItem<S extends Sensor = Sensor> {
 
   protected _updateContainerMatrices() {
     [this._elementContainerElement, this._dragContainerElement].forEach((container) => {
-      if (!this._matrixCache.isValid(container)) {
-        const matrices = this._matrixCache.get(container) || [new DOMMatrix(), new DOMMatrix()];
-        const [matrix, inverseMatrix] = matrices;
-        getWorldTransformMatrix(container, matrix);
-        resetMatrix(inverseMatrix).multiplySelf(matrix).invertSelf();
-        this._matrixCache.set(container, matrices);
-      }
+      if (this._matrixCache.has(container)) return;
+      const matrix = getWorldTransformMatrix(container);
+      this._matrixCache.set(container, [matrix, matrix.inverse()]);
     });
   }
 
@@ -296,12 +290,9 @@ export class DraggableDragItem<S extends Sensor = Sensor> {
           [this._elementContainerElement, elementOffsetContainer, this.elementContainer],
         ] as const
       ).map(([container, offsetContainer, parent]) => {
-        // Get the client offset from the cache or create a new one.
-        const offset = _clientOffsetCache.get(offsetContainer) || { x: 0, y: 0 };
-
-        // If the client offset is not cached let's compute it.
-        if (!_clientOffsetCache.isValid(offsetContainer)) {
-          // Get the world transform matrices.
+        let offset = _clientOffsetCache.get(offsetContainer);
+        if (!offset) {
+          offset = { x: 0, y: 0 };
           const matrices = _matrixCache.get(container);
 
           // If the offset container is a valid HTMLElement and the matrix is
@@ -334,11 +325,9 @@ export class DraggableDragItem<S extends Sensor = Sensor> {
           else {
             getClientOffset(offsetContainer, offset);
           }
+
+          _clientOffsetCache.set(offsetContainer, offset);
         }
-
-        // Cache the client offset.
-        _clientOffsetCache.set(offsetContainer, offset);
-
         return offset;
       });
 

@@ -44,7 +44,7 @@ function isFixedContainingBlock(style: CSSStyleDeclaration): boolean {
 
 export function getOffsetContainer(
   element: HTMLElement | SVGSVGElement,
-  options: { container?: DragContainer; skipDisplayNone?: boolean } = {},
+  options: { container?: DragContainer } = {},
 ): OffsetContainer | null {
   const { display, position } = getStyle(element);
   if (display === 'none' || display === 'contents') return null;
@@ -66,9 +66,8 @@ export function getOffsetContainer(
   while (parent) {
     const style = getStyle(parent);
     // A positioned wrapper without a layout box cannot establish an offset origin.
-    if (style.display === 'none') {
-      if (!options.skipDisplayNone) return null;
-    } else if (
+    if (style.display === 'none') return null;
+    if (
       style.display !== 'contents' &&
       ((absolute && style.position !== 'static') || isFixedContainingBlock(style))
     ) {

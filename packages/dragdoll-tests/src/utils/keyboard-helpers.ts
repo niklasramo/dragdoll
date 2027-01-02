@@ -1,7 +1,7 @@
 import { focusElement } from './focus-element.js';
 import { waitNextFrame } from './wait-next-frame.js';
 
-export const press = (key: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+const press = (key: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key }));
 
 export const startDrag = async (el: HTMLElement) => {
   focusElement(el);
@@ -11,11 +11,6 @@ export const startDrag = async (el: HTMLElement) => {
 
 export const endDrag = async () => {
   press('Enter');
-  await waitNextFrame();
-};
-
-export const cancelDrag = async () => {
-  press('Escape');
   await waitNextFrame();
 };
 

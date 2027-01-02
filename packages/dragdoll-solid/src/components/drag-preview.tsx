@@ -1,6 +1,6 @@
 import type { AnyDraggable, DraggableDragItem } from 'dragdoll/draggable';
 import type { JSX } from 'solid-js';
-import { createEffect, on, onCleanup } from 'solid-js';
+import { createEffect, createMemo, on, onCleanup, untrack } from 'solid-js';
 import { insert } from 'solid-js/web';
 import { useDragPreview } from '../hooks/use-drag-preview.js';
 import { type MaybeAccessor, resolveMaybeAccessor } from '../utils/maybe-accessor.js';
@@ -27,26 +27,33 @@ export interface DragPreviewProps {
 export function DragPreview(props: DragPreviewProps) {
   const result = useDragPreview(() => resolveMaybeAccessor(props.draggable));
 
-  // Let the effect own the rendered children and their cleanup. Only a
-  // preview change should recreate them.
+  // Keep static children mounted when only the exit state changes.
+  const elements = createMemo(() => result()?.proxies);
   createEffect(
-    on(result, (state) => {
-      if (!state) return;
-      const { draggable, sources, proxies, exiting, done } = state;
+    on(elements, (proxies) => {
+      if (!proxies) return;
       for (let index = 0; index < proxies.length; index++) {
         const children = props.children;
-        const content =
-          typeof children === 'function'
-            ? children({
-                draggable,
-                item: exiting ? null : (draggable.drag?.items[index] ?? null),
-                index,
-                sourceElement: sources[index],
-                exiting,
-                done,
-              })
-            : children;
-        insert(proxies[index], content);
+        if (typeof children !== 'function') {
+          insert(proxies[index], children);
+          continue;
+        }
+        insert(proxies[index], () => {
+          const state = result();
+          if (!state) return;
+          const { draggable, sources, exiting, done } = state;
+          // Only preview changes should rerun the render function.
+          return untrack(() =>
+            children({
+              draggable,
+              item: exiting ? null : (draggable.drag?.items[index] ?? null),
+              index,
+              sourceElement: sources[index],
+              exiting,
+              done,
+            }),
+          );
+        });
       }
       onCleanup(() => {
         for (const proxy of proxies) proxy.replaceChildren();

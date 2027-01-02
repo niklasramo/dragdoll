@@ -55,13 +55,16 @@ Hold two different links at once, then drag them in opposite directions. Repeat 
 
 Solid sensor hooks apply new options to the existing instance and restore defaults for omitted or undefined options. Test both initial attachment and later signal updates. React and Solid preview tests should change a real setting while previews are enabled, in addition to switching previews on. When testing failed starts, exercise both immediate pointer release and a sampled start sharing the frame with a valid drag.
 
-Test observer destruction with real disposal or unmount. Emitting a synthetic destroy event misses listener cleanup ordering. Cover both same-owner destruction and disposal of a subscriber to an external instance. For Solid callback hooks, assert that a zero-argument handler stays silent through setup and runs on the event. With `trackMove`, read a coordinate inside an effect to catch mutations on the same drag object. For both integrations, start another drag during preview exit and verify that the previous `done()` cannot clear the new preview. Verify that the render function receives a live item during the drag and `null` on exit. A hidden preview target should leave no proxies after a rejected start.
+Test observer destruction with real disposal or unmount. Emitting a synthetic destroy event misses listener cleanup ordering. Cover both same-owner destruction and disposal of a subscriber to an external instance. For Solid callback hooks, assert that a zero-argument handler stays silent through setup and runs on the event. With `trackMove`, read a coordinate inside an effect to catch mutations on the same drag object. For both integrations, start another drag during preview exit and verify that the previous `done()` cannot clear the new preview. Verify that the render function receives a live item during the drag and `null` on exit. For Solid, change a signal read by the preview and verify its text updates without replacing the element. Destroy the draggable both mid-drag and during exit. The preview state should clear immediately and the proxies should disappear on the next task. A hidden preview target should leave no proxies after a rejected start.
 
 ### BrowserStack
 
 BrowserStack tests require credentials. Create an `.env` file in the project root with `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY` variables.
 
+Each suite runs Chrome and Firefox (including Android) first, then Safari in a separate Vitest process. The BrowserStack account has five parallel sessions. Vitest keeps sessions open until the run ends, so starting all six together can leave Safari waiting for a slot until it times out.
+
 The BrowserStack config (`vitest.bs.config.ts`) uses:
+
 - `global-setup.bs.ts` to start/stop the BrowserStack Local tunnel with `forceLocal: true` (routes all traffic through tunnel).
 - `server.allowedHosts: ['localhost', 'bs-local.com']` — **required for Safari**, which redirects `localhost` to `bs-local.com` on BrowserStack.
 - Per-instance browser capabilities via the webdriverio provider — no `@wdio/browserstack-service` involved.

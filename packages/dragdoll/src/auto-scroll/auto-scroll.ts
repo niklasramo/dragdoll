@@ -9,19 +9,11 @@ import { getScrollLeftMax } from '../utils/get-scroll-left-max.js';
 import { getScrollTop } from '../utils/get-scroll-top.js';
 import { getScrollTopMax } from '../utils/get-scroll-top-max.js';
 import { getStyle } from '../utils/get-style.js';
-import { isIntersecting } from '../utils/is-intersecting.js';
 import { isWindow } from '../utils/is-window.js';
 
 // ---------
 // Constants
 // ---------
-
-const TEMP_RECT: Rect = {
-  width: 0,
-  height: 0,
-  x: 0,
-  y: 0,
-};
 
 const TARGET_RECT: Rect = {
   width: 0,
@@ -92,19 +84,14 @@ function getDirectionAsString(direction: number) {
   }
 }
 
-function getPaddedRect(rect: Rect, padding: AutoScrollTargetPadding, result: Rect) {
-  // Don't allow negative padding.
-  const left = Math.max(padding.left || 0, 0);
-  const right = Math.max(padding.right || 0, 0);
-  const top = Math.max(padding.top || 0, 0);
-  const bottom = Math.max(padding.bottom || 0, 0);
-
-  result.width = rect.width + left + right;
-  result.height = rect.height + top + bottom;
-  result.x = rect.x - left;
-  result.y = rect.y - top;
-
-  return result;
+function overlapsPaddedTarget(item: Rect, target: Rect, padding: AutoScrollTargetPadding) {
+  // Compute each edge separately so infinite padding never produces Infinity - Infinity.
+  return (
+    item.x + item.width > target.x - Math.max(padding.left || 0, 0) &&
+    item.x < target.x + target.width + Math.max(padding.right || 0, 0) &&
+    item.y + item.height > target.y - Math.max(padding.top || 0, 0) &&
+    item.y < target.y + target.height + Math.max(padding.bottom || 0, 0)
+  );
 }
 
 function reachedScrollEnd(value: number, max: number, forward: boolean, isRtl = false) {
@@ -449,7 +436,7 @@ export class AutoScroll {
   protected _tickTime: number;
   protected _tickDeltaTime: number;
   protected _items: Map<AutoScrollItem, AutoScrollItemData>;
-  protected _actions: AutoScrollAction[];
+  protected _actions: Map<Element | Window, AutoScrollAction>;
   protected _requests: {
     [AUTO_SCROLL_AXIS.x]: Map<AutoScrollItem, AutoScrollRequest>;
     [AUTO_SCROLL_AXIS.y]: Map<AutoScrollItem, AutoScrollRequest>;
@@ -465,7 +452,7 @@ export class AutoScroll {
     };
 
     this._items = new Map();
-    this._actions = [];
+    this._actions = new Map();
     this._isDestroyed = false;
     this._isTicking = false;
     this._tickTime = 0;
@@ -624,10 +611,7 @@ export class AutoScroll {
         // If the target has virtual extra padding defined and it's padded
         // version overlaps with item then let's compute the shortest distance
         // between item and target and use that value (negated) as testScore.
-        if (
-          target.padding &&
-          isIntersecting(clientRect, getPaddedRect(testRect, target.padding, TEMP_RECT))
-        ) {
+        if (target.padding && overlapsPaddedTarget(clientRect, testRect, target.padding)) {
           testScore = -(getDistance(clientRect, testRect) || 0);
         }
         // Otherwise let's ignore this target.
@@ -795,7 +779,7 @@ export class AutoScroll {
       // let's stop scrolling.
       if (testScore === -Infinity) {
         const padding = target.scrollPadding || target.padding;
-        if (!(padding && isIntersecting(clientRect, getPaddedRect(testRect, padding, TEMP_RECT)))) {
+        if (!padding || !overlapsPaddedTarget(clientRect, testRect, padding)) {
           break;
         }
       }
@@ -943,40 +927,18 @@ export class AutoScroll {
   }
 
   protected _requestAction(request: AutoScrollRequest, axis: AutoScrollAxis) {
-    const isAxisX = axis === AUTO_SCROLL_AXIS.x;
-    let action: AutoScrollAction | null = null;
-
-    let i = 0;
-    for (; i < this._actions.length; i++) {
-      action = this._actions[i];
-
-      // If the action's element does not match the request's element -> skip.
-      if (request.element !== action.element) {
-        action = null;
-        continue;
-      }
-
-      // If the request and action share the same element, but the request slot
-      // for the requested axis is already reserved let's ignore and cancel this
-      // request.
-      if (isAxisX ? action.requestX : action.requestY) {
-        this._cancelItemScroll(request.item!, axis);
-        return;
-      }
-
-      // Seems like we have found our action, let's break the loop.
-      break;
-    }
-
-    // If no action was found, let's get one from pool and add it to actions
-    // list.
+    const element = request.element!;
+    let action = this._actions.get(element);
     if (!action) {
       action = this._actionPool.pop() || new AutoScrollAction();
-      this._actions.push(action);
+      action.element = element;
+      this._actions.set(element, action);
+    } else if (axis === AUTO_SCROLL_AXIS.x ? action.requestX : action.requestY) {
+      // Only one request per element and axis can scroll in a frame.
+      this._cancelItemScroll(request.item!, axis);
+      return;
     }
 
-    // Update the action data.
-    action.element = request.element;
     action.addRequest(request);
 
     // Tick the request.
@@ -996,13 +958,13 @@ export class AutoScroll {
   protected _applyActions() {
     const actions = this._actions;
     const pool = this._actionPool;
-    for (let i = 0; i < actions.length; i++) {
-      const action = actions[i];
+    if (!actions.size) return;
+    for (const action of actions.values()) {
       action.scroll();
       action.reset();
       if (pool.length < MAX_CACHED_ACTIONS) pool.push(action);
     }
-    actions.length = 0;
+    actions.clear();
   }
 
   addItem(item: AutoScrollItem) {
@@ -1063,6 +1025,6 @@ export class AutoScroll {
 
     this._requestPool.length = 0;
     this._actionPool.length = 0;
-    this._actions.length = 0;
+    this._actions.clear();
   }
 }

@@ -24,7 +24,7 @@ class TestAutoScroll extends AutoScroll {
 
   getInternalState() {
     return {
-      actionCount: this._actions.length,
+      actionCount: this._actions.size,
       isTicking: this._isTicking,
       itemCount: this._items.size,
       requestCountX: this._requests[AUTO_SCROLL_AXIS.x].size,
@@ -107,6 +107,45 @@ export default () => {
       }
     });
 
+    it('keeps the right edge finite when the left padding is infinite', () => {
+      const element = createScrollElement();
+      const scroll = new TestAutoScroll({ overlapCheckInterval: 0 });
+      const { item, position, startDirections, stopDirections } = createAutoScrollItem([
+        {
+          element,
+          axis: 'x',
+          padding: { left: Infinity, right: 10 },
+          scrollPadding: { left: Infinity, right: 20 },
+        },
+      ]);
+      const right = element.clientWidth;
+
+      try {
+        scroll.addItem(item);
+        item.clientRect.x = right + 5;
+        position.x = 1;
+        scroll.step(100);
+        scroll.step(110);
+        scroll.step(120);
+        expect(startDirections).toEqual(['right']);
+
+        item.clientRect.x = right + 15;
+        position.x++;
+        scroll.step(130);
+        expect(stopDirections).toEqual([]);
+        expect(element.scrollLeft).toBeGreaterThan(0);
+
+        item.clientRect.x = right + 25;
+        position.x++;
+        scroll.step(140);
+        expect(stopDirections).toEqual(['right']);
+        expect(scroll.isItemScrolling(item)).toBe(false);
+      } finally {
+        scroll.destroy();
+        element.remove();
+      }
+    });
+
     it('only scrolls axes still requested when the write phase runs', () => {
       const element = createScrollElement();
       const scroll = new AutoScroll({ overlapCheckInterval: 0 });
@@ -115,6 +154,7 @@ export default () => {
 
       try {
         element.scrollLeft = 7;
+        const initialLeft = element.scrollLeft;
         scroll.addItem(x.item);
         scroll.addItem(y.item);
         x.position.x = 1;
@@ -123,7 +163,7 @@ export default () => {
         ticker.tick(110);
         ticker.once(tickerPhases.read, () => scroll.removeItem(x.item));
         ticker.tick(120);
-        expect(element.scrollLeft).toBe(7);
+        expect(element.scrollLeft).toBe(initialLeft);
         expect(element.scrollTop).toBe(10);
         ticker.once(tickerPhases.read, () => scroll.removeItem(y.item));
         ticker.tick(130);

@@ -585,10 +585,6 @@ export default () => {
       container.style.willChange = 'auto';
       container.style.display = 'none';
       expectWithContext(getOffsetContainer(element), 'hidden ancestor').toBe(null);
-      expectWithContext(
-        getOffsetContainer(element, { skipDisplayNone: true }),
-        'skipped hidden ancestor',
-      ).toBe(document);
 
       container.style.display = 'block';
       element.style.position = 'fixed';

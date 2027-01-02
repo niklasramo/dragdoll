@@ -77,7 +77,9 @@ The [`Draggable`](/draggable) instance to track. Pass the accessor returned by [
 type children = ((props: DragPreviewRenderProps) => JSX.Element) | JSX.Element;
 ```
 
-The content to render inside each proxy element. For each proxy the render function receives a [`DragPreviewRenderProps`](#dragpreviewrenderprops) object, allowing you to render dynamic content based on drag state.
+Static children stay mounted during the exit animation. To transition the same element, style it with `[data-drag-preview-proxy][data-exiting="true"]` on its parent.
+
+A render function receives [`DragPreviewRenderProps`](#dragpreviewrenderprops) for each proxy. It runs again when the preview starts exiting, with `exiting` set to `true` and `item` set to `null`. Read signals inside the returned JSX to update content without recreating the preview. Reads in the render function itself do not subscribe it to signal changes.
 
 - Optional.
 

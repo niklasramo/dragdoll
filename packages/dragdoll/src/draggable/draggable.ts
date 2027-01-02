@@ -871,18 +871,15 @@ export class Draggable<
 
     if (diffX || diffY) {
       this._preparingMove = moveEvent;
-      try {
-        this._applyModifiers(DraggableModifierPhase.Move, diffX, diffY);
-        this._emit(DraggableEventType.PrepareMove, drag, this);
-        if (drag.isEnded) return;
+      this._applyModifiers(DraggableModifierPhase.Move, diffX, diffY);
+      this._emit(DraggableEventType.PrepareMove, drag, this);
+      if (drag.isEnded) return;
 
-        this.settings.onPrepareMove?.(drag, this);
-        if (drag.isEnded) return;
+      this.settings.onPrepareMove?.(drag, this);
+      if (drag.isEnded) return;
 
-        Object.assign(prevMoveEvent, this._preparingMove);
-      } finally {
-        this._preparingMove = null;
-      }
+      Object.assign(prevMoveEvent, this._preparingMove);
+      this._preparingMove = null;
     }
 
     this._hasPreparedMove = true;
@@ -891,7 +888,6 @@ export class Draggable<
   protected _applyMove() {
     const drag = this.drag;
     if (!this._hasPreparedMove || !drag || drag.isEnded) return;
-    this._hasPreparedMove = false;
 
     // Reset movement diff and move the element.
     for (const item of drag.items) {
@@ -915,6 +911,7 @@ export class Draggable<
     // Call onMove callback.
     this.settings.onMove?.(drag, this);
 
+    this._hasPreparedMove = false;
     this._flushImmediateMove();
   }
 
@@ -1244,7 +1241,8 @@ export class Draggable<
   }
 
   align(instant = false) {
-    if (!this.drag || this.drag.isEnded) return;
+    // Before the start write, the initial offset would look like drift.
+    if (!this.drag || this.drag.isEnded || this._startPhase < DragStartPhase.Apply) return;
     if (instant || this.settings.sensorProcessingMode === DraggableSensorProcessingMode.Immediate) {
       this._prepareAlign();
       this._applyAlign();

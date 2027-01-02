@@ -7,16 +7,18 @@ import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect.js';
 import { useMemoStable } from './use-memo-stable.js';
 import { useSensorCallback } from './use-sensor-callback.js';
 
-export interface UsePointerSensorSettings extends Partial<PointerSensorSettings> {
-  onStart?: (e: PointerSensorEvents['start']) => void;
-  onMove?: (e: PointerSensorEvents['move']) => void;
-  onCancel?: (e: PointerSensorEvents['cancel']) => void;
-  onEnd?: (e: PointerSensorEvents['end']) => void;
-  onDestroy?: (e: PointerSensorEvents['destroy']) => void;
+export interface UsePointerSensorSettings<
+  E extends PointerSensorEvents = PointerSensorEvents,
+> extends Partial<PointerSensorSettings> {
+  onStart?: (e: E['start']) => void;
+  onMove?: (e: E['move']) => void;
+  onCancel?: (e: E['cancel']) => void;
+  onEnd?: (e: E['end']) => void;
+  onDestroy?: (e: E['destroy']) => void;
 }
 
 export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEvents>(
-  settings?: UsePointerSensorSettings,
+  settings?: UsePointerSensorSettings<E>,
   element?: Element | Window,
 ) {
   const { onStart, onMove, onCancel, onEnd, onDestroy } = settings || {};
@@ -29,11 +31,11 @@ export function usePointerSensor<E extends PointerSensorEvents = PointerSensorEv
   settingsRef.current = settings;
   const appliedSettingsRef = useRef(settings);
 
-  useSensorCallback(sensor, 'start', onStart as ((e: E['start']) => void) | undefined);
-  useSensorCallback(sensor, 'move', onMove as ((e: E['move']) => void) | undefined);
-  useSensorCallback(sensor, 'cancel', onCancel as ((e: E['cancel']) => void) | undefined);
-  useSensorCallback(sensor, 'end', onEnd as ((e: E['end']) => void) | undefined);
-  useSensorCallback(sensor, 'destroy', onDestroy as ((e: E['destroy']) => void) | undefined);
+  useSensorCallback(sensor, 'start', onStart);
+  useSensorCallback(sensor, 'move', onMove);
+  useSensorCallback(sensor, 'cancel', onCancel);
+  useSensorCallback(sensor, 'end', onEnd);
+  useSensorCallback(sensor, 'destroy', onDestroy);
 
   // Helper function to create a new pointer sensor or update the
   // existing sensor's element if it already exists.

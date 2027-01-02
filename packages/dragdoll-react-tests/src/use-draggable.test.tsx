@@ -321,6 +321,33 @@ describe('useDraggable', () => {
     }
   });
 
+  it.each(['active', 'exiting'])('removes an %s preview on destroy', async (phase) => {
+    const { result, act, unmount } = await renderHook(() => {
+      const draggable = useDraggable([sensor], {
+        elements: () => [testEl],
+        dragPreview: true,
+        dragPreviewExitTimeout: 5000,
+        sensorProcessingMode: 'immediate',
+      });
+      return useDragPreview(draggable);
+    });
+    try {
+      await act(() => {
+        testEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 31 }));
+      });
+      if (phase === 'exiting') await act(() => sensor.cancel());
+      const { draggable, proxies } = result.current!;
+      expect(proxies[0].isConnected).toBe(true);
+      await act(() => draggable.destroy());
+      expect(result.current).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(proxies[0].isConnected).toBe(false);
+    } finally {
+      await act(() => result.current?.done());
+      await unmount();
+    }
+  });
+
   it('keeps the active preview when a previous exit completes', async () => {
     const { result, act, unmount } = await renderHook(() => {
       const draggable = useDraggable([sensor], {

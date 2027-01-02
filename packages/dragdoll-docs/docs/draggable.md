@@ -288,7 +288,7 @@ type sensorProcessingMode = DraggableSensorProcessingMode;
 This setting controls when DragDoll prepares and applies a drag. A pending [`startPredicate`](#startpredicate) still runs synchronously on the sensor’s start and move events in either mode.
 
 - `'sampled'` schedules start and movement separately. The ticker batches reads before writes and combines moves received before preparation into a single update. Input received during `preparemove` waits for the next frame.
-- `'immediate'` prepares and applies each start or move synchronously. If a callback sends more input during `preparemove`, DragDoll finishes the current move before processing the latest input. Frequent inputs can cause repeated layout work.
+- `'immediate'` prepares and applies each start or move synchronously. If a callback sends more input during `preparemove` or `move`, DragDoll finishes the current move before processing the latest input. Frequent inputs can cause repeated layout work.
 
 Changing the mode applies to future sensor input. A move already received keeps its original mode.
 
@@ -652,7 +652,7 @@ draggable.align();
 draggable.align(true);
 ```
 
-Recomputes the positions of all dragged elements if they have drifted due to e.g. scrolling. This should be called if a dragged element's position goes out of sync inadvertently. Draggable is smart enough to call this automatically when scrolling occurs during dragging, but if you need to realign the elements manually you can call this method.
+Realigns dragged elements after a layout change. Draggable already does this automatically on scroll. If you need to realign manually, call `align()` from `start` or later. Calls before the initial positions are applied have no effect.
 
 ### getClientRect
 

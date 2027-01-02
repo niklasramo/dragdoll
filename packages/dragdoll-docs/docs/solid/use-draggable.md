@@ -113,6 +113,8 @@ If set to a positive number, enables exit animation for drag previews. When the 
 
 The proxy is removed automatically when the timeout expires. Starting another preview for the same draggable finishes the previous exit immediately. A later call to the old `done()` has no effect.
 
+Destroying the draggable ends the preview immediately, even during an exit animation. The proxy nodes are removed on the next task.
+
 Only used when [`dragPreview`](#dragpreview) is `true`.
 
 - Optional.

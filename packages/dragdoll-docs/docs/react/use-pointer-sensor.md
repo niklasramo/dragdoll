@@ -38,7 +38,7 @@ function DraggableItem() {
 
 ```ts
 function usePointerSensor<E extends PointerSensorEvents = PointerSensorEvents>(
-  settings?: UsePointerSensorSettings,
+  settings?: UsePointerSensorSettings<E>,
   element?: Element | Window,
 ): readonly [PointerSensor<E> | null, (node: Element | null) => void];
 ```
@@ -48,19 +48,19 @@ function usePointerSensor<E extends PointerSensorEvents = PointerSensorEvents>(
 ### settings
 
 ```ts
-type settings = UsePointerSensorSettings;
+type settings = UsePointerSensorSettings<E>;
 ```
 
 Configuration settings for the pointer sensor. See core [PointerSensor settings](/pointer-sensor#settings) for all available settings. Changes to `cancelOnResize` also apply to a drag already in progress.
 
 Pass a new settings object to change options. The hook compares individual sensor options and restores defaults for omitted or `undefined` values. Event callbacks update separately. Memoization is optional.
 
-In addition to the core settings, the following event callback props are supported:
+The event map `E` defaults to `PointerSensorEvents` and determines the argument type for each callback.
 
 #### onStart
 
 ```ts
-type onStart = (e: PointerSensorEvents['start']) => void;
+type onStart = (e: E['start']) => void;
 ```
 
 A callback function that is called when the sensor starts. Optional.
@@ -68,7 +68,7 @@ A callback function that is called when the sensor starts. Optional.
 #### onMove
 
 ```ts
-type onMove = (e: PointerSensorEvents['move']) => void;
+type onMove = (e: E['move']) => void;
 ```
 
 A callback function that is called when the sensor moves. Optional.
@@ -76,7 +76,7 @@ A callback function that is called when the sensor moves. Optional.
 #### onCancel
 
 ```ts
-type onCancel = (e: PointerSensorEvents['cancel']) => void;
+type onCancel = (e: E['cancel']) => void;
 ```
 
 A callback function that is called when the sensor is cancelled. Optional.
@@ -84,7 +84,7 @@ A callback function that is called when the sensor is cancelled. Optional.
 #### onEnd
 
 ```ts
-type onEnd = (e: PointerSensorEvents['end']) => void;
+type onEnd = (e: E['end']) => void;
 ```
 
 A callback function that is called when the sensor ends. Optional.
@@ -92,7 +92,7 @@ A callback function that is called when the sensor ends. Optional.
 #### onDestroy
 
 ```ts
-type onDestroy = (e: PointerSensorEvents['destroy']) => void;
+type onDestroy = (e: E['destroy']) => void;
 ```
 
 A callback function that is called when the sensor is destroyed. Optional.
@@ -144,11 +144,13 @@ import type { UsePointerSensorSettings } from 'dragdoll-react';
 ```
 
 ```ts
-interface UsePointerSensorSettings extends Partial<PointerSensorSettings> {
-  onStart?: (e: PointerSensorEvents['start']) => void;
-  onMove?: (e: PointerSensorEvents['move']) => void;
-  onCancel?: (e: PointerSensorEvents['cancel']) => void;
-  onEnd?: (e: PointerSensorEvents['end']) => void;
-  onDestroy?: (e: PointerSensorEvents['destroy']) => void;
+interface UsePointerSensorSettings<
+  E extends PointerSensorEvents = PointerSensorEvents,
+> extends Partial<PointerSensorSettings> {
+  onStart?: (e: E['start']) => void;
+  onMove?: (e: E['move']) => void;
+  onCancel?: (e: E['cancel']) => void;
+  onEnd?: (e: E['end']) => void;
+  onDestroy?: (e: E['destroy']) => void;
 }
 ```
