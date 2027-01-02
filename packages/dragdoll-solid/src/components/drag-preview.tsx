@@ -34,8 +34,9 @@ export function DragPreview(props: DragPreviewProps) {
       if (!proxies) return;
       for (let index = 0; index < proxies.length; index++) {
         const children = props.children;
-        if (typeof children !== 'function') {
-          insert(proxies[index], children);
+        // Solid control flow such as <Show> returns a zero-argument accessor.
+        if (typeof children !== 'function' || children.length === 0) {
+          insert(proxies[index], children as JSX.Element);
           continue;
         }
         insert(proxies[index], () => {

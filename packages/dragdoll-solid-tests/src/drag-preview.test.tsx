@@ -1,7 +1,7 @@
 import { type AnyDraggable, Draggable } from 'dragdoll/draggable';
 import type { PointerSensor } from 'dragdoll/sensors/pointer';
 import { DragPreview, useDraggable, useDragPreview, usePointerSensor } from 'dragdoll-solid';
-import { createContext, createRoot, createSignal, useContext } from 'solid-js';
+import { createContext, createRoot, createSignal, Show, useContext } from 'solid-js';
 import { render } from 'solid-js/web';
 import { expect, it } from 'vitest';
 import { createTestElement } from './utils/create-test-element.js';
@@ -13,6 +13,7 @@ it('renders each preview child once in context and tracks changes to the draggab
   document.body.append(target);
   const Context = createContext('missing');
   const [enabled, setEnabled] = createSignal(false);
+  const [visible, setVisible] = createSignal(false);
   let stop!: () => void;
   let renders = 0;
   function Child() {
@@ -32,7 +33,9 @@ it('renders each preview child once in context and tracks changes to the draggab
     return (
       <Context.Provider value="ready">
         <DragPreview draggable={enabled() ? draggable() : null}>
-          <Child />
+          <Show when={visible()}>
+            <Child />
+          </Show>
         </DragPreview>
       </Context.Provider>
     );
@@ -41,6 +44,8 @@ it('renders each preview child once in context and tracks changes to the draggab
     item.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 12 }));
     expect(target.textContent).toBe('');
     setEnabled(true);
+    expect(target.textContent).toBe('');
+    setVisible(true);
     expect(target.textContent).toBe('ready');
     const preview = target.querySelector('button')!;
     preview.focus();

@@ -79,7 +79,9 @@ type children = ((props: DragPreviewRenderProps) => JSX.Element) | JSX.Element;
 
 Static children stay mounted during the exit animation. To transition the same element, style it with `[data-drag-preview-proxy][data-exiting="true"]` on its parent.
 
-A render function receives [`DragPreviewRenderProps`](#dragpreviewrenderprops) for each proxy. It runs again when the preview starts exiting, with `exiting` set to `true` and `item` set to `null`. Read signals inside the returned JSX to update content without recreating the preview. Reads in the render function itself do not subscribe it to signal changes.
+Give your render function a parameter to receive [`DragPreviewRenderProps`](#dragpreviewrenderprops) for each proxy. Solid treats zero-argument functions as reactive accessors, including those returned by `<Show>` and `<For>`.
+
+The render function runs once per proxy when the preview appears. It runs again when the preview starts exiting, with `exiting` set to `true` and `item` set to `null`. Read signals inside the returned JSX to update content without recreating the preview. Reads in the render function itself do not subscribe it to signal changes.
 
 - Optional.
 
