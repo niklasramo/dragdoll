@@ -287,8 +287,10 @@ type sensorProcessingMode = DraggableSensorProcessingMode;
 
 This setting controls when DragDoll prepares and applies a drag. A pending [`startPredicate`](#startpredicate) still runs synchronously on the sensor’s start and move events in either mode.
 
-- `'sampled'` schedules start and movement separately. The ticker batches reads before writes and combines multiple moves into a single update using the latest position.
-- `'immediate'` prepares and applies each start or move synchronously. Frequent inputs can cause repeated layout work.
+- `'sampled'` schedules start and movement separately. The ticker batches reads before writes and combines moves received before preparation into a single update. Input received during `preparemove` waits for the next frame.
+- `'immediate'` prepares and applies each start or move synchronously. If a callback sends more input during `preparemove`, DragDoll finishes the current move before processing the latest input. Frequent inputs can cause repeated layout work.
+
+Changing the mode applies to future sensor input. A move already received keeps its original mode.
 
 Ending a drag is synchronous in both modes. If a valid start is still queued, DragDoll finishes it before emitting `end`. Queued moves are canceled, so the latest sensor position may differ from the last applied position.
 
@@ -782,7 +784,7 @@ This is the read phase of a move. DragDoll computes the new position from the la
 
 1. **`drag`**
    — The drag data.
-   - You can read the [`drag.moveEvent`](/draggable-drag#moveevent) from the drag data, which is the sensor event that caused this event to be emitted.
+   - [`drag.moveEvent`](/draggable-drag#moveevent) holds the latest sensor input. [`drag.prevMoveEvent`](/draggable-drag#prevmoveevent) holds the previous processed position.
 2. **`draggable`**
    — The draggable instance.
 
@@ -800,7 +802,7 @@ This is the write phase of a move. DragDoll applies the new positions here. Avoi
 
 1. **`drag`**
    — The drag data.
-   - You can read the [`drag.moveEvent`](/draggable-drag#moveevent) from the drag data, which is the sensor event that caused this event to be emitted.
+   - Read [`drag.prevMoveEvent`](/draggable-drag#prevmoveevent) for the sensor position used for this move. [`drag.moveEvent`](/draggable-drag#moveevent) may already contain newer input.
 2. **`draggable`**
    — The draggable instance.
 

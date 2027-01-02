@@ -1,3 +1,4 @@
+import { ticker, tickerPhases } from 'dragdoll';
 import {
   AUTO_SCROLL_AXIS,
   AutoScroll,
@@ -84,6 +85,55 @@ async function waitForScroll(predicate: () => boolean) {
 
 export default () => {
   describe('AutoScroll', () => {
+    it('does not carry time from a canceled frame into the next drag', () => {
+      const element = createScrollElement();
+      const scroll = new AutoScroll({ overlapCheckInterval: 0 });
+      const { item, position } = createAutoScrollItem([{ element, axis: 'x' }]);
+
+      try {
+        ticker.once(tickerPhases.read, () => scroll.removeItem(item));
+        scroll.addItem(item);
+        ticker.tick(100);
+        scroll.addItem(item);
+        position.x = 1;
+        ticker.tick(1100);
+        expect(element.scrollLeft).toBe(0);
+        ticker.tick(1110);
+        ticker.tick(1120);
+        expect(element.scrollLeft).toBe(10);
+      } finally {
+        scroll.destroy();
+        element.remove();
+      }
+    });
+
+    it('only scrolls axes still requested when the write phase runs', () => {
+      const element = createScrollElement();
+      const scroll = new AutoScroll({ overlapCheckInterval: 0 });
+      const x = createAutoScrollItem([{ element, axis: 'x' }]);
+      const y = createAutoScrollItem([{ element, axis: 'y' }]);
+
+      try {
+        element.scrollLeft = 7;
+        scroll.addItem(x.item);
+        scroll.addItem(y.item);
+        x.position.x = 1;
+        y.position.y = 1;
+        ticker.tick(100);
+        ticker.tick(110);
+        ticker.once(tickerPhases.read, () => scroll.removeItem(x.item));
+        ticker.tick(120);
+        expect(element.scrollLeft).toBe(7);
+        expect(element.scrollTop).toBe(10);
+        ticker.once(tickerPhases.read, () => scroll.removeItem(y.item));
+        ticker.tick(130);
+        expect(element.scrollTop).toBe(10);
+      } finally {
+        scroll.destroy();
+        element.remove();
+      }
+    });
+
     it.each(['element', 'window'])('scrolls an RTL %s in physical directions', (kind) => {
       const frame = document.createElement('iframe');
       frame.style.cssText = 'width:200px;height:120px;border:0';

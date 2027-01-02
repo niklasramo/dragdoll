@@ -385,6 +385,11 @@ export class Draggable<
   protected _startId: symbol;
   protected _moveId: symbol;
   protected _alignId: symbol;
+  // A motion sensor can queue the next frame before this one reads its input.
+  // Track new input separately from the move ready for the write phase.
+  protected _pendingMoveMode: DraggableSensorProcessingMode | null = null;
+  protected _hasPreparedMove = false;
+  protected _preparingMove: DraggableDrag<S>['moveEvent'] | null = null;
   protected _modifierData: DraggableModifierData<S>;
   protected _releaseTextSelection: (() => void) | null = null;
 
@@ -573,16 +578,22 @@ export class Draggable<
         break;
       }
       case DraggableStartPredicateState.Resolved: {
-        // Move the element if dragging is active.
-        if (this.drag) {
-          Object.assign(this.drag.moveEvent, e);
-          if (this.settings.sensorProcessingMode === DraggableSensorProcessingMode.Immediate) {
-            this._prepareMove();
-            this._applyMove();
-          } else {
-            ticker.once(tickerPhases.read, this._prepareMove, this._moveId);
-            ticker.once(tickerPhases.write, this._applyMove, this._moveId);
-          }
+        const drag = this.drag;
+        if (!drag || drag.isEnded) return;
+
+        // Only copy the sample if a callback sends new input during preparation.
+        if (this._preparingMove === drag.moveEvent) {
+          this._preparingMove = { ...drag.moveEvent };
+        }
+        Object.assign(drag.moveEvent, e);
+        this._pendingMoveMode =
+          this.settings.sensorProcessingMode ?? DraggableSensorProcessingMode.Sampled;
+
+        if (this._pendingMoveMode === DraggableSensorProcessingMode.Immediate) {
+          this._flushImmediateMove();
+        } else {
+          ticker.once(tickerPhases.read, this._prepareMove, this._moveId);
+          ticker.once(tickerPhases.write, this._applyMove, this._moveId);
         }
         break;
       }
@@ -646,6 +657,9 @@ export class Draggable<
   }
 
   protected _cancelTicks() {
+    this._pendingMoveMode = null;
+    this._hasPreparedMove = false;
+    this._preparingMove = null;
     ticker.off(tickerPhases.read, this._startId);
     ticker.off(tickerPhases.write, this._startId);
     ticker.off(tickerPhases.read, this._moveId);
@@ -653,8 +667,6 @@ export class Draggable<
     ticker.off(tickerPhases.read, this._alignId);
     ticker.off(tickerPhases.write, this._alignId);
   }
-
-  protected _prepareStartOnTick = () => this._prepareStart();
 
   protected _prepareStart(immediate = false) {
     const drag = this.drag;
@@ -831,6 +843,7 @@ export class Draggable<
     this.settings.onStart?.(drag, this);
 
     this._startPhase = DragStartPhase.FinishApply;
+    this._flushImmediateMove();
   }
 
   // Release the committed-drag text-selection lock.
@@ -841,37 +854,44 @@ export class Draggable<
 
   protected _prepareMove() {
     const drag = this.drag;
-    if (!drag || drag.isEnded) return;
+    if (
+      !this._pendingMoveMode ||
+      !drag ||
+      drag.isEnded ||
+      this._startPhase === DragStartPhase.Init
+    ) {
+      return;
+    }
+    this._pendingMoveMode = null;
 
     // Compare the latest sensor position with the last processed position.
     const { moveEvent, prevMoveEvent } = drag;
     const diffX = moveEvent.x - prevMoveEvent.x;
     const diffY = moveEvent.y - prevMoveEvent.y;
 
-    if (!diffX && !diffY) return;
+    if (diffX || diffY) {
+      this._preparingMove = moveEvent;
+      try {
+        this._applyModifiers(DraggableModifierPhase.Move, diffX, diffY);
+        this._emit(DraggableEventType.PrepareMove, drag, this);
+        if (drag.isEnded) return;
 
-    // Apply modifiers for the move phase.
-    this._applyModifiers(DraggableModifierPhase.Move, diffX, diffY);
+        this.settings.onPrepareMove?.(drag, this);
+        if (drag.isEnded) return;
 
-    // Emit preparemove event.
-    this._emit(DraggableEventType.PrepareMove, drag, this);
+        Object.assign(prevMoveEvent, this._preparingMove);
+      } finally {
+        this._preparingMove = null;
+      }
+    }
 
-    // Make sure that the drag is still active.
-    if (drag.isEnded) return;
-
-    // Call onPrepareMove callback.
-    this.settings.onPrepareMove?.(drag, this);
-
-    // Make sure that the drag is still active.
-    if (drag.isEnded) return;
-
-    // Store next move event values as previous move event.
-    Object.assign(prevMoveEvent, moveEvent);
+    this._hasPreparedMove = true;
   }
 
   protected _applyMove() {
     const drag = this.drag;
-    if (!drag || drag.isEnded) return;
+    if (!this._hasPreparedMove || !drag || drag.isEnded) return;
+    this._hasPreparedMove = false;
 
     // Reset movement diff and move the element.
     for (const item of drag.items) {
@@ -894,6 +914,22 @@ export class Draggable<
 
     // Call onMove callback.
     this.settings.onMove?.(drag, this);
+
+    this._flushImmediateMove();
+  }
+
+  // Input can arrive while a start or move is being prepared. Finish the
+  // current write before processing that input, even if the mode changed.
+  protected _flushImmediateMove() {
+    if (
+      this._pendingMoveMode === DraggableSensorProcessingMode.Immediate &&
+      !this._hasPreparedMove &&
+      !this._preparingMove &&
+      this._startPhase === DragStartPhase.FinishApply
+    ) {
+      this._prepareMove();
+      this._applyMove();
+    }
   }
 
   protected _prepareAlign() {
@@ -1028,7 +1064,8 @@ export class Draggable<
       sensorData.predicateState = DraggableStartPredicateState.Resolved;
       sensorData.predicateEvent = null;
 
-      (this as Writeable<this>).drag = new DraggableDrag(sensor, startEvent);
+      const drag = new DraggableDrag(sensor, startEvent);
+      (this as Writeable<this>).drag = drag;
 
       // Reject other sensors' start predicates. The resolving sensor keeps its
       // predicate data (its teardown defers to drag end).
@@ -1044,7 +1081,14 @@ export class Draggable<
         this._prepareStart(true);
         this._applyStart();
       } else {
-        ticker.once(tickerPhases.read, this._prepareStartOnTick, this._startId);
+        // Canceling the drag can't remove callbacks from a running tick.
+        ticker.once(
+          tickerPhases.read,
+          () => {
+            if (this.drag === drag) this._prepareStart();
+          },
+          this._startId,
+        );
         ticker.once(tickerPhases.write, this._applyStart, this._startId);
       }
     }

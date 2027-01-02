@@ -6,10 +6,13 @@ import {
   DndObserver,
   Draggable,
   Droppable,
+  KeyboardMotionSensor,
   KeyboardSensor,
   PointerSensor,
   resetTextSelectionLock,
   startOffsetModifier,
+  ticker,
+  tickerPhases,
 } from 'dragdoll';
 import { describe, expect, it, vi } from 'vitest';
 import { getUserSelect } from './utils/default-page-styles.js';
@@ -38,6 +41,153 @@ function createBox(css = '') {
 
 describe('Drag start, clipping and shadow roots', () => {
   defaultSetup();
+
+  it('applies each sampled keyboard move once when auto-scroll shares the frame', () => {
+    const el = createBox();
+    document.body.append(el);
+    const sensor = new KeyboardMotionSensor(el, {
+      startPredicate: () => ({ x: 0, y: 0 }),
+      computeSpeed: () => 1000,
+    });
+    const moves: number[] = [];
+    const draggable = new Draggable([sensor], {
+      elements: () => [el],
+      startPredicate: () => true,
+      onMove: (drag) => moves.push(drag.items[0].position.x),
+    }).use(autoScrollPlugin());
+
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      ticker.tick(100);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      ticker.tick(110);
+      expect(moves).toEqual([]);
+      ticker.tick(120);
+      ticker.tick(130);
+      document.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' }));
+      ticker.tick(140);
+      expect(moves).toEqual([20, 30]);
+      expect(el.getBoundingClientRect().x).toBe(40);
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+      el.remove();
+    }
+  });
+
+  it.each(['sampled', 'immediate'] as const)(
+    'processes input received during preparemove from the correct position in %s mode',
+    (sensorProcessingMode) => {
+      const el = createBox();
+      document.body.append(el);
+      const sensor = new ManualSensor();
+      const moves: number[] = [];
+      const draggable = new Draggable([sensor], {
+        elements: () => [el],
+        sensorProcessingMode,
+        onPrepareMove: (drag, instance) => {
+          if (drag.moveEvent.x !== 10) return;
+          sensor.move(25, 0);
+          // The new setting only affects subsequent input.
+          instance.updateSettings({
+            sensorProcessingMode: sensorProcessingMode === 'sampled' ? 'immediate' : 'sampled',
+          });
+        },
+        onMove: (drag) => moves.push(drag.prevMoveEvent.x),
+      });
+
+      try {
+        sensor.begin();
+        ticker.tick(100);
+        sensor.move(10, 0);
+        if (sensorProcessingMode === 'sampled') {
+          ticker.tick(110);
+          expect(moves).toEqual([10]);
+          expect(draggable.drag!.moveEvent.x).toBe(25);
+          expect(el.getBoundingClientRect().x).toBe(20);
+          ticker.tick(120);
+        }
+        expect(moves).toEqual([10, 25]);
+        expect(el.getBoundingClientRect().x).toBe(35);
+      } finally {
+        draggable.destroy();
+        sensor.destroy();
+        el.remove();
+      }
+    },
+  );
+
+  it('still delivers an explicit move at the same position', () => {
+    const sensor = new ManualSensor();
+    const onMove = vi.fn();
+    const draggable = new Draggable([sensor], { elements: () => null, onMove });
+
+    try {
+      sensor.begin();
+      ticker.tick(100);
+      sensor.move(0, 0);
+      ticker.tick(110);
+      expect(onMove).toHaveBeenCalledOnce();
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+    }
+  });
+
+  it('finishes a sampled start before applying input after a switch to immediate mode', () => {
+    const sensor = new ManualSensor();
+    const events: string[] = [];
+    const draggable = new Draggable([sensor], {
+      elements: () => null,
+      onPrepareStart: (_, instance) => {
+        instance.updateSettings({ sensorProcessingMode: 'immediate' });
+        sensor.move(10, 0);
+      },
+      onStart: () => events.push('start'),
+      onMove: () => events.push('move'),
+    });
+
+    try {
+      sensor.begin();
+      ticker.tick(100);
+      expect(events).toEqual(['start', 'move']);
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+    }
+  });
+
+  it('ignores sampled callbacks left over from a canceled drag', () => {
+    const el = createBox();
+    document.body.append(el);
+    const sensor = new ManualSensor();
+    const events: string[] = [];
+    const draggable = new Draggable([sensor], {
+      elements: () => [el],
+      onStart: () => events.push('start'),
+      onMove: () => events.push('move'),
+      onEnd: () => events.push('end'),
+    });
+
+    try {
+      ticker.once(tickerPhases.read, () => {
+        sensor.cancel();
+        sensor.begin();
+        sensor.move(20, 0);
+      });
+      sensor.begin();
+      sensor.move(10, 0);
+      ticker.tick(100);
+      expect(events).toEqual(['start', 'end']);
+      ticker.tick(110);
+      expect(events).toEqual(['start', 'end', 'start', 'move']);
+      expect(el.getBoundingClientRect().x).toBe(30);
+    } finally {
+      draggable.destroy();
+      sensor.destroy();
+      el.remove();
+    }
+  });
 
   it('reads native geometry in AutoScroll callbacks before and after settings changes', () => {
     const sensor = new ManualSensor();

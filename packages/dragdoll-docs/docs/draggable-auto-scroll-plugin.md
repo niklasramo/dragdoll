@@ -284,7 +284,7 @@ Default is `null`.
 
 The plugin registers an `AutoScrollItem` with the shared `autoScroll` instance on drag start and removes it on drag end. Use `autoScroll.updateSettings({ overlapCheckInterval: 100 })` to change the interval for checking new overlaps across all users of that instance. The default is 150 ms. Active scrolling still advances on ticker frames.
 
-For independent control, create `new AutoScroll(options)`. Pass an item with current `position`, `clientRect`, `targets` and scrolling settings to `addItem(item)`. Use `isItemScrolling(item)`, `isItemScrollingX(item)` or `isItemScrollingY(item)` to check activity. Pass the same object to `removeItem(item)`. Call `destroy()` on your own instance when finished. `isDestroyed()` reports whether it has been destroyed.
+For independent control, create `new AutoScroll(options)`. Pass an item with current `position`, `clientRect`, `targets` and scrolling settings to `addItem(item)`. Use `isItemScrolling(item)`, `isItemScrollingX(item)` or `isItemScrollingY(item)` to check activity. Pass the same object to `removeItem(item)`. This cancels any pending scroll for that item, even between the read and write phases. Another item can keep scrolling the same target on the other axis. Call `destroy()` on your own instance when finished. `isDestroyed()` reports whether it has been destroyed.
 
 `AutoScrollOptions` is a partial `AutoScrollSettings`. The module also exports numeric direction constants (`AUTO_SCROLL_AXIS`, `AUTO_SCROLL_AXIS_DIRECTION` and `AUTO_SCROLL_DIRECTION`). The plugin’s target and callback options use strings. `AutoScrollItemEffectCallback` is a type alias for `() => void`.
 

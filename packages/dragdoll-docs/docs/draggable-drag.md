@@ -49,7 +49,7 @@ A shallow copy of the event that resolved the start predicate. This can be a mov
 type prevMoveEvent = S['_events_type']['start'] | S['_events_type']['move'];
 ```
 
-During [`prepareMove`](/draggable#preparemove), this holds the last processed position, initially the start position. Before [`move`](/draggable#move) runs, it is updated to match `moveEvent`. Copy the coordinates during `prepareMove` if you need the previous values later. Read-only.
+During [`preparemove`](/draggable#preparemove), this holds the last processed sensor position, initially the start position. During [`move`](/draggable#move), it holds the position DragDoll just processed. If a sensor sends new input during preparation, `moveEvent` can already be ahead of it. Copy the coordinates during `preparemove` if you need the previous values later. Read-only.
 
 ### moveEvent
 

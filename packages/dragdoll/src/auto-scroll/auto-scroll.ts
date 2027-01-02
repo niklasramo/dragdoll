@@ -227,15 +227,11 @@ class AutoScrollAction {
   element: Element | Window | null;
   requestX: AutoScrollRequest | null;
   requestY: AutoScrollRequest | null;
-  scrollLeft: number;
-  scrollTop: number;
 
   constructor() {
     this.element = null;
     this.requestX = null;
     this.requestY = null;
-    this.scrollLeft = 0;
-    this.scrollTop = 0;
   }
 
   reset() {
@@ -244,8 +240,6 @@ class AutoScrollAction {
     this.element = null;
     this.requestX = null;
     this.requestY = null;
-    this.scrollLeft = 0;
-    this.scrollTop = 0;
   }
 
   addRequest(request: AutoScrollRequest) {
@@ -269,19 +263,15 @@ class AutoScrollAction {
     }
   }
 
-  computeScrollValues() {
-    if (!this.element) return;
-    const x = this.requestX;
-    this.scrollLeft = x ? x.value - (x.isRtl ? x.maxValue : 0) : getScrollLeft(this.element);
-    this.scrollTop = this.requestY ? this.requestY.value : getScrollTop(this.element);
-  }
-
   scroll() {
-    if (!this.element) return;
+    // A request can be canceled between the read and write phases.
+    const x = this.requestX;
+    const y = this.requestY;
+    if (!this.element || (!x && !y)) return;
 
     // The ticker already interpolates each step, even with smooth CSS.
-    SCROLL_OPTIONS.left = this.scrollLeft;
-    SCROLL_OPTIONS.top = this.scrollTop;
+    SCROLL_OPTIONS.left = x ? x.value - (x.isRtl ? x.maxValue : 0) : undefined;
+    SCROLL_OPTIONS.top = y?.value;
     this.element.scrollTo(SCROLL_OPTIONS);
   }
 }
@@ -490,7 +480,7 @@ export class AutoScroll {
   }
 
   protected _frameRead(time: number) {
-    if (this._isDestroyed) return;
+    if (!this._isTicking) return;
     if (time && this._tickTime) {
       this._tickDeltaTime = time - this._tickTime;
       this._tickTime = time;
@@ -1000,12 +990,6 @@ export class AutoScroll {
       const reqY = this._requests[AUTO_SCROLL_AXIS.y].get(item);
       if (reqX) this._requestAction(reqX, AUTO_SCROLL_AXIS.x);
       if (reqY) this._requestAction(reqY, AUTO_SCROLL_AXIS.y);
-    }
-
-    // Compute scroll values.
-    let i = 0;
-    for (; i < this._actions.length; i++) {
-      this._actions[i].computeScrollValues();
     }
   }
 

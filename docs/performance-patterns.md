@@ -211,7 +211,9 @@ ticker.off(tickerPhases.read, this._listenerId);
 ticker.off(tickerPhases.write, this._listenerId);
 ```
 
-In sampled mode the ticker schedules a separate start and a coalesced move. While pending, the start predicate runs on every sensor start or move. Immediate mode runs each prepare/apply pair synchronously. Ending a drag completes any pending start and cancels queued moves. In both modes read the previous processed position in `preparemove`, before it is updated for `move`.
+Tikki 4 snapshots all phases at the start of each tick. Queue a read and its matching write together. Removing a listener cannot cancel a callback already in that snapshot. Check that the drag or scroll request is still active before applying its work.
+
+In sampled mode the ticker schedules a separate start and a coalesced move. While pending, the start predicate runs on every sensor start or move. Immediate mode runs each prepare/apply pair synchronously. Ending a drag completes any pending start and cancels queued moves. In both modes read the previous processed position in `preparemove`, before it is updated for `move`. If a sensor sends new input during preparation, preserve the current sample before updating `moveEvent` in place. Ordinary moves need no extra copy.
 
 #### Framework subscriptions and settings
 
