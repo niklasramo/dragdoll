@@ -4,9 +4,6 @@
 
 ## Install
 
-> [!NOTE]
-> This guide covers DragDoll 2. While v2 is unpublished, use `npm ci` and `npm run build` from the repository root to try the workspace packages. The npm and CDN examples below target the v2 release.
-
 ```bash
 npm install dragdoll@2
 ```

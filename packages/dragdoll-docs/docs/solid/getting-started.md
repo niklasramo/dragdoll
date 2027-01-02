@@ -4,8 +4,6 @@
 
 ## Installation
 
-See the [core installation guide](/getting-started#install) for local builds before v2 is published.
-
 ```bash
 npm install dragdoll-solid@2
 ```
